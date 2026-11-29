@@ -3,11 +3,13 @@ param(
     [string]$BuildRoot,
     [string]$TestingKeystorePath,
     [switch]$OcrDevelopment,
+    [switch]$Beta,
     [string]$AndroidSdkPath
 )
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
+if ($Beta -and ($OcrDevelopment -or $TestingKeystorePath)) { throw 'Beta requires its own signing identity.' }
 $controlledRoot = [IO.Path]::GetFullPath((Join-Path $project '.local/build'))
 if (!$BuildRoot) {
     $BuildRoot = Join-Path $controlledRoot ([guid]::NewGuid().ToString('N').Substring(0, 12))
@@ -43,7 +45,7 @@ if ($TestingKeystorePath -and !(Test-Path -LiteralPath $TestingKeystorePath -Pat
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 $env:JAVA_HOME = $java
-$env:DRIVESENTRY_BUILD_PROFILE = 'academic-testing'
+$env:DRIVESENTRY_BUILD_PROFILE = if ($Beta) { 'beta' } else { 'academic-testing' }
 $env:DRIVESENTRY_BUILD_REVISION = $revision
 $env:DRIVESENTRY_OCR_DEV = if ($OcrDevelopment) { '1' } else { $null }
 if ($OcrDevelopment) {
@@ -57,6 +59,10 @@ $env:EXPO_NO_TELEMETRY = '1'
 $env:EXPO_PUBLIC_GEOAPIFY_API_KEY = $null
 $env:EXPO_PUBLIC_ENABLE_OVERPASS_FALLBACK = $null
 $env:EXPO_PUBLIC_ACADEMIC_GEOCODER_URL = $null
+if ($Beta) {
+    $env:EXPO_PUBLIC_OSRM_BASE_URL = $null
+    $env:EXPO_PUBLIC_OVERPASS_URL = $null
+}
 New-Item -ItemType Directory -Path $BuildRoot -Force | Out-Null
 $scratch = $BuildRoot
 $mappedDrive = 90..82 | ForEach-Object { ([char]$_).ToString() + ':' } |
@@ -180,10 +186,14 @@ try {
 
 $apk = Join-Path $BuildRoot $(if ($OcrDevelopment) { 'android/app/build/outputs/apk/debug/app-debug.apk' } else { 'android/app/build/outputs/apk/release/app-release.apk' })
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Gradle did not create the expected APK.' }
-$output = Join-Path $project $(if ($OcrDevelopment) { '.expo/phase6' } else { '.expo/college-demo' })
+$output = Join-Path $project $(if ($Beta) { '.expo/releases/v0.1.0-beta' } elseif ($OcrDevelopment) { '.expo/phase6' } else { '.expo/college-demo' })
 New-Item -ItemType Directory -Path $output -Force | Out-Null
-$destination = Join-Path $output $(if ($OcrDevelopment) { 'DriveSentry-OCR-debug.apk' } else { 'DriveSentry-College-Demo-v3.apk' })
-Copy-Item -LiteralPath $apk -Destination $destination -Force
+$destination = Join-Path $output $(if ($Beta) { 'DriveSentry-Beta-0.1.apk' } elseif ($OcrDevelopment) { 'DriveSentry-OCR-debug.apk' } else { 'DriveSentry-College-Demo-v3.apk' })
+if ($Beta) {
+    & (Join-Path $PSScriptRoot 'Sign-AndroidBeta.ps1') -InputApk $apk -OutputApk $destination -Sdk $sdk -Java $java
+} else {
+    Copy-Item -LiteralPath $apk -Destination $destination -Force
+}
 Write-Host "APK for $revision saved to $destination"
 } finally {
     if ($gradleCacheDrive) {

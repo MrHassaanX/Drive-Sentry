@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
@@ -6,7 +6,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Text, View, StyleSheet } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
-import { useReducedMotion } from 'react-native-reanimated';
+import { hideAsync, preventAutoHideAsync } from 'expo-splash-screen';
+import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
 import { SelectedVehicleProvider } from '../context/SelectedVehicleContext';
 import { migrateDbIfNeeded } from '../db/migrations';
@@ -17,6 +18,8 @@ import { cleanWalletFiles } from '../features/ownership/files';
 
 export { ErrorBoundary } from 'expo-router';
 
+void preventAutoHideAsync().catch(() => {});
+
 const initializeDatabase: typeof migrateDbIfNeeded = async db => {
   await migrateDbIfNeeded(db);
   await cleanWalletFiles(db, true).catch(() => {});
@@ -24,6 +27,7 @@ const initializeDatabase: typeof migrateDbIfNeeded = async db => {
 
 function DatabaseError({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { colors } = useAppTheme();
+  useEffect(() => { void hideAsync().catch(() => {}); }, []);
   return (
     <View style={[styles.errorScreen, { backgroundColor: colors.background }]}>
       <Text style={[styles.errorTitle, { color: colors.text }]}>DriveSentry couldn’t open your garage</Text>
@@ -43,7 +47,7 @@ export default function RootLayout() {
     setTimeout(() => setDatabaseError(error.message), 0);
   }, []);
 
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  if (!fontsLoaded && !fontError) return null;
   return (
     <SafeAreaProvider>
       {databaseError ? (
@@ -54,11 +58,14 @@ export default function RootLayout() {
       ) : (
         <SQLiteProvider databaseName="drivesentry.db" onInit={initializeDatabase} onError={handleDatabaseError}>
           <SelectedVehicleProvider>
+            <ReadySurface />
             <OwnershipRuntime />
             <StatusBar style={dark ? 'light' : 'dark'} />
+            <Animated.View style={{ flex: 1 }} entering={reduceMotion ? undefined : FadeIn.duration(240)}>
             <Stack screenOptions={{
               headerShown: false,
               animation: reduceMotion ? 'none' : 'fade',
+              animationDuration: 210,
               contentStyle: { backgroundColor: colors.background },
             }}>
               <Stack.Screen name="(tabs)" />
@@ -72,11 +79,17 @@ export default function RootLayout() {
               <Stack.Screen name="maintenance/schedule/new" />
               <Stack.Screen name="maintenance/schedule/[id]/edit" />
             </Stack>
+            </Animated.View>
           </SelectedVehicleProvider>
         </SQLiteProvider>
       )}
     </SafeAreaProvider>
   );
+}
+
+function ReadySurface() {
+  useEffect(() => { void hideAsync().catch(() => {}); }, []);
+  return null;
 }
 
 const styles = StyleSheet.create({

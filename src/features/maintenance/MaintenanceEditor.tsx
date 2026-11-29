@@ -1,3 +1,5 @@
+import { PilotHeader } from '../../components/pilot';
+import { DateField } from '../../components/DateField';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -84,21 +86,19 @@ function MaintenanceForm({ selectedVehicle, recordId }: { selectedVehicle: Vehic
 
   if (!ready) return <Screen>{error ? <InlineMessage tone="error">{error}</InlineMessage> : <LoadingState label="Loading service form…" />}<AppButton label="Cancel" onPress={() => router.back()} variant="secondary" /></Screen>;
 
-  return <Screen>
-    <PageHeading eyebrow={selectedVehicle.name} title={recordId ? 'Edit service' : 'Add service'} subtitle="Keep a dated record of work done on this vehicle." />
+  return <Screen footer={<AppButton label={recordId ? 'Save changes' : 'Save service'} onPress={() => void onSave()} loading={saving} />}>
+    <PilotHeader title={recordId ? 'Edit service' : 'Add service'} subtitle={selectedVehicle.name} onBack={() => { if (!saving) router.back(); }} />
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     <Card>
       <ChoiceField label="Service category" value={category} options={categories.map((value) => ({ value, label: value }))} onChange={setCategory} />
       {category === 'Other' ? <TextField label="Custom category" value={customCategory} onChangeText={setCustomCategory} maxLength={80} placeholder="e.g. chain adjustment" /> : null}
-      <TextField label="Service date (YYYY-MM-DD)" value={serviceDate} onChangeText={setServiceDate} placeholder="2026-11-18" />
+      <DateField label="Service date (YYYY-MM-DD)" value={serviceDate} onChangeText={setServiceDate} placeholder="2026-11-18" />
       <TextField label="Odometer at service (km)" value={odometerKm} onChangeText={setOdometerKm} keyboardType="numeric" />
       <TextField label="Cost (₹)" value={costRupees} onChangeText={setCostRupees} keyboardType="decimal-pad" />
       <TextField label="Mechanic or workshop (optional)" value={workshop} onChangeText={setWorkshop} maxLength={120} />
       <TextField label="Notes (optional)" value={notes} onChangeText={setNotes} multiline maxLength={2000} style={styles.notes} />
       <ChoiceField label="Record status" value={completed ? 'completed' : 'planned'} options={[{ value: 'completed', label: 'Completed' }, { value: 'planned', label: 'Planned' }]} onChange={(value) => setCompleted(value === 'completed')} />
       {schedules.length ? <ChoiceField label="Update schedule (optional)" value={scheduleId} options={[{ value: '', label: 'No schedule' }, ...schedules.map((item) => ({ value: String(item.id), label: item.category }))]} onChange={setScheduleId} /> : null}
-      <AppButton label={recordId ? 'Save changes' : 'Save service'} onPress={() => void onSave()} loading={saving} />
-      <AppButton label="Cancel" onPress={() => router.back()} variant="secondary" />
     </Card>
   </Screen>;
 }

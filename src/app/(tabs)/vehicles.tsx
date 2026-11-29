@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Alert, Pressable, Text, View, StyleSheet } from 'react-native';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { AppButton, Card, InlineMessage, LoadingState, PageHeading, Screen } from '../../components/ui';
-import { AppIcon } from '../../components/AppIcon';
+import { InlineMessage, LoadingState } from '../../components/ui';
+import { VehicleHero, fuelLabels } from '../../components/VehicleHero';
+import { PilotAction, PilotHeader, PilotIconButton, PilotPanel, PilotRow, PilotScreen, PilotSheet, PilotText, SectionTitle } from '../../components/pilot';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
-import { useAppTheme } from '../../hooks/useAppTheme';
 import { deleteVehicle } from '../../features/vehicles/repository';
 import type { Vehicle } from '../../features/vehicles/types';
 import { cleanWalletFiles } from '../../features/ownership/files';
@@ -14,8 +14,8 @@ import { reconcileReminders } from '../../features/ownership/reminders';
 
 export default function VehiclesScreen() {
   const database = useSQLiteContext();
-  const { colors } = useAppTheme();
   const { vehicles, selectedVehicle, selectVehicle, refresh, isLoading, error } = useSelectedVehicle();
+  const [menu, setMenu] = useState<Vehicle>();
   const [actionError, setActionError] = useState<string | null>(null);
 
   const confirmDelete = (vehicle: Vehicle) => {
@@ -42,72 +42,44 @@ export default function VehiclesScreen() {
     );
   };
 
-  return (
-    <Screen>
-      <View style={styles.titleRow}>
-        <PageHeading title="My vehicles" />
-      </View>
-      <AppButton label="＋  Add vehicle" onPress={() => router.push('/vehicles/new')} />
-      <AppButton label="Document Wallet" variant="secondary" onPress={() => router.push('/documents')} />
-      {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-      {actionError ? <InlineMessage tone="error">{actionError}</InlineMessage> : null}
-      {isLoading ? <LoadingState /> : error ? <AppButton label="Reload vehicles" onPress={() => void refresh()} /> : vehicles.length === 0 ? (
-        <Card style={styles.emptyCard}>
-          <AppIcon name="vehicle" color={colors.accent} size={28} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>Your garage is empty</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>Add your car or motorcycle to keep its details in one place.</Text>
-          <AppButton label="Add your first vehicle" onPress={() => router.push('/vehicles/new')} />
-        </Card>
-      ) : (
-        <View style={styles.list}>
-          {vehicles.map((vehicle) => {
-            const selected = vehicle.id === selectedVehicle?.id;
-            return (
-              <Card key={vehicle.id} style={styles.vehicleCard}>
-                <Pressable onPress={() => router.push(`/vehicles/${vehicle.id}`)} accessibilityRole="button" accessibilityLabel={`View ${vehicle.name}`} style={styles.vehicleInfo}>
-                  <View style={[styles.badge, { backgroundColor: selected ? colors.accentSoft : colors.surfaceRaised }]}>
-                    <Text style={[styles.badgeText, { color: selected ? colors.accent : colors.muted }]}>{vehicle.vehicle_type === 'car' ? 'CAR' : 'BIKE'}</Text>
-                  </View>
-                  <View style={styles.vehicleText}>
-                    <View style={styles.nameLine}>
-                      <Text style={[styles.vehicleName, { color: colors.text }]}>{vehicle.name}</Text>
-                      {selected ? <Text style={[styles.selectedTag, { color: colors.accent }]}>SELECTED</Text> : null}
-                    </View>
-                    <Text style={[styles.body, { color: colors.muted }]}>{vehicle.manufacturer} {vehicle.model}{vehicle.model_year ? ` · ${vehicle.model_year}` : ''}</Text>
-                    <Text style={[styles.meta, { color: colors.muted }]}>Profile: {vehicle.current_odometer_km.toLocaleString('en-IN')} km · {vehicle.fuel_type}</Text>
-                  </View>
-                </Pressable>
-                <View style={styles.actions}>
-                  {!selected ? <Pressable accessibilityRole="button" accessibilityLabel={`Set ${vehicle.name} as active`} onPress={() => void selectVehicle(vehicle.id)}><Text style={[styles.actionLink, { color: colors.accent }]}>Set active</Text></Pressable> : null}
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${vehicle.name}`} onPress={() => router.push(`/vehicles/${vehicle.id}/edit`)}><Text style={[styles.actionLink, { color: colors.muted }]}>Edit</Text></Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${vehicle.name}`} onPress={() => confirmDelete(vehicle)}><Text style={[styles.actionLink, { color: colors.danger }]}>Delete</Text></Pressable>
-                </View>
-              </Card>
-            );
-          })}
-        </View>
-      )}
-      <Text style={[styles.privacyNote, { color: colors.muted }]}>Vehicle details are stored on this device.</Text>
-    </Screen>
-  );
+  const add = () => router.push('/vehicles/new');
+  const detail = (vehicle: Vehicle) => router.push({ pathname: '/vehicles/[id]', params: { id: String(vehicle.id) } });
+  return <PilotScreen tab>
+    <PilotHeader title="Garage" subtitle={vehicles.length + (vehicles.length === 1 ? ' vehicle' : ' vehicles')}
+      action={<PilotIconButton label="Add vehicle" icon="plus" onPress={add} />} />
+    {(error || actionError) && <InlineMessage tone="error">{actionError || error}</InlineMessage>}
+    {isLoading ? <LoadingState /> : error ? <PilotAction label="Reload vehicles" onPress={() => void refresh()} /> : selectedVehicle ?
+      <VehicleHero vehicle={selectedVehicle} onSwitch={() => setMenu(selectedVehicle)} onDetails={() => detail(selectedVehicle)} /> :
+      <PilotPanel><PilotText kind="section">Your garage is empty</PilotText>
+        <PilotText tone="muted">Add a car or motorcycle to start tracking its history.</PilotText>
+        <PilotAction label="Add your first vehicle" icon="plus" onPress={add} />
+      </PilotPanel>}
+    {vehicles.length > 0 && <>
+      <SectionTitle title="My vehicles" action="Add vehicle" onPress={add} />
+      {vehicles.map(vehicle => <PilotPanel key={vehicle.id} style={{ padding: 0 }}>
+        <PilotRow icon={vehicle.vehicle_type === 'car' ? 'vehicle' : 'bike'} title={vehicle.name}
+          detail={vehicle.manufacturer + ' ' + vehicle.model + ' · ' + fuelLabels[vehicle.fuel_type] + ' · ' +
+            vehicle.current_odometer_km.toLocaleString('en-IN') + ' km' + (selectedVehicle?.id === vehicle.id ? ' · Active' : '')}
+          onPress={() => setMenu(vehicle)} />
+      </PilotPanel>)}
+    </>}
+    <SectionTitle title="Vehicle tools" />
+    <PilotPanel style={{ padding: 0, gap: 0 }}>
+      <PilotRow icon="document" title="Documents" detail="Keep essential records together" onPress={() => router.push('/documents')} />
+      {selectedVehicle && <>
+        <PilotRow icon="shield" title="Warranties" detail="Coverage for the active vehicle" onPress={() => router.push('/service-intelligence')} />
+        <PilotRow icon="chart" title="Ownership costs" detail="Recorded spending and reports" onPress={() => router.push('/ownership')} />
+      </>}
+    </PilotPanel>
+    {menu && <PilotSheet title={menu.name} onClose={() => setMenu(undefined)}>
+      {selectedVehicle?.id !== menu.id && <PilotAction label="Make active" onPress={() => {
+        const vehicle = menu; setMenu(undefined); void selectVehicle(vehicle.id);
+      }} />}
+      <PilotRow icon="vehicle" title="Vehicle details" onPress={() => { setMenu(undefined); detail(menu); }} />
+      <PilotRow icon="edit" title="Edit vehicle" onPress={() => {
+        setMenu(undefined); router.push({ pathname: '/vehicles/[id]/edit', params: { id: String(menu.id) } });
+      }} />
+      <PilotAction label="Delete vehicle" secondary onPress={() => { setMenu(undefined); confirmDelete(menu); }} />
+    </PilotSheet>}
+  </PilotScreen>;
 }
-
-const styles = StyleSheet.create({
-  titleRow: { marginBottom: -4 },
-  list: { gap: 12 },
-  vehicleCard: { padding: 15, gap: 14 },
-  vehicleInfo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  badge: { width: 50, height: 50, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
-  badgeText: { fontSize: 10, fontWeight: '900' },
-  vehicleText: { flex: 1, gap: 3 },
-  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  vehicleName: { fontSize: 16, fontWeight: '800' },
-  selectedTag: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  body: { fontSize: 13, lineHeight: 19 },
-  meta: { fontSize: 11, textTransform: 'capitalize' },
-  actions: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#8a999955', paddingTop: 12, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 18 },
-  actionLink: { fontSize: 13, fontWeight: '800' },
-  emptyCard: { padding: 20 },
-  emptyTitle: { fontSize: 19, fontWeight: '800' },
-  privacyNote: { textAlign: 'center', fontSize: 12 },
-});

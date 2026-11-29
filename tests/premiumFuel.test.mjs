@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { grades } from '../src/features/premium/catalog.ts';
-import { communityEvidence, evidenceForStation, gradeName, matchesPremium, verifiedE0 } from '../src/features/premium/evidence.ts';
+import { communityEvidence, evidenceForStation, gradeName, verifiedE0 } from '../src/features/premium/evidence.ts';
 import { createGeoapifyClient, normalizeGeoapify } from '../src/features/stations/geoapify.ts';
 import { distance, nearby } from '../src/features/stations/provider.ts';
 import { searchWithProvider } from '../src/features/stations/search.ts';
@@ -37,29 +37,24 @@ test('normalizes real tag shapes without inferring named grades, E0 or availabil
   assert.equal(gradeName(first[0].grade), '100 octane · brand unspecified');
   assert.equal(first[0].source.url, 'https://www.openstreetmap.org/node/42');
   assert.equal(first[0].source.verifiedOn, null);
-  assert.equal(matchesPremium('power100', first, now), false);
-  assert.equal(matchesPremium('speed100', first, now), false);
-  assert.equal(matchesPremium('e0', first, now), false);
-  assert.equal(matchesPremium('power100', communityEvidence(stations[1], fetched), now), true);
+  assert.ok(first.every(item => !verifiedE0(item, now)));
+  assert.equal(communityEvidence(stations[1], fetched)[0].grade, 'power100');
   assert.equal(communityEvidence(stations[1], fetched)[0].source.publisher, 'Geoapify source tags');
   assert.equal(stations[1].osmRef, undefined);
   assert.deepEqual(communityEvidence(stations[2], fetched), []);
-  assert.equal(matchesPremium('stations', [], now), true);
-  assert.equal(matchesPremium('premium', [], now), false);
 });
 
 test('only fresh, linked and explicit official ethanol proof enables the verified E0 filter', () => {
-  const outlet = { url: grades.power100.url, publisher: grades.power100.company, sourceRecordId: 'fixture-outlet', verifiedOn: '2026-11-20' };
-  const item = { stationId: 'fixture', grade: 'power100', availability: 'official', source: outlet, retrievedAt: fetched };
+  const outlet = { url: grades.xp100.url, publisher: grades.xp100.company, sourceRecordId: 'fixture-outlet', verifiedOn: '2026-11-20' };
+  const item = { stationId: 'fixture', grade: 'xp100', availability: 'official', source: outlet, retrievedAt: fetched };
   const composition = { ...outlet, sourceRecordId: 'fixture-composition', ethanol: 'e0', scope: 'product', outletGradeRecordId: 'fixture-outlet' };
   assert.equal(verifiedE0(item, now), false);
   assert.equal(verifiedE0({ ...item, composition }, now), true);
-  assert.equal(matchesPremium('e0', [{ ...item, composition }], now), true);
   assert.equal(verifiedE0({ ...item, availability: 'community', composition }, now), false);
   assert.equal(verifiedE0({ ...item, composition: { ...composition, verifiedOn: '2026-04-01' } }, now), false);
   assert.equal(verifiedE0({ ...item, composition: { ...composition, verifiedOn: '2026-02-31' } }, now), false);
   assert.equal(verifiedE0({ ...item, composition: { ...composition, outletGradeRecordId: 'someone-else' } }, now), false);
-  assert.equal(verifiedE0({ ...item, composition: { ...composition, url: 'https://hindustanpetroleum.com.example.org/' } }, now), false);
+  assert.equal(verifiedE0({ ...item, composition: { ...composition, url: 'https://iocl.com.example.org/' } }, now), false);
 });
 
 test('deduplicates source records while keeping same-name pump identities at the same coordinates distinct', () => {
@@ -74,8 +69,7 @@ test('deduplicates source records while keeping same-name pump identities at the
   assert.equal(evidence.length, 2);
   assert.equal(evidenceForStation(mapped[0], [...evidence, ...evidence]).length, 2);
   assert.deepEqual(evidenceForStation(mapped[1], evidence), []);
-  assert.equal(matchesPremium('speed-family', evidence, now), true);
-  assert.equal(matchesPremium('speed100', evidence, now), true);
+  assert.deepEqual(evidence.map(item => item.grade), ['speed97', 'speed100']);
 });
 
 test('wide Places request is bounded, while true distance still controls the map radius', async t => {
@@ -106,7 +100,6 @@ test('offline stale cache preserves community provenance without promoting it to
   assert.equal(result.fetched, fetched);
   const mapped = communityEvidence(result.stations[0], result.fetched);
   assert.equal(mapped[0].retrievedAt, fetched);
-  assert.equal(matchesPremium('e0', mapped, now), false);
-  assert.equal(matchesPremium('premium', mapped, now), true);
+  assert.ok(mapped.every(item => !verifiedE0(item, now)));
   assert.throws(() => normalizeGeoapify({ type: 'FeatureCollection', features: [{ invalid: true }] }), /no usable/);
 });

@@ -1,207 +1,138 @@
-import { useState } from 'react';
-import { Alert, Pressable, Text, View, StyleSheet } from 'react-native';
-import { FuelAssistant } from '../../components/FuelAssistant';
+import { useCallback, useState } from 'react';
+import Constants from 'expo-constants';
+import { Alert, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-
-import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Metric, Screen } from '../../components/ui';
+import { ActionPair, ActionSlot, PilotAction, PilotHeader, PilotIconButton, PilotPanel, PilotRow, PilotScreen, PilotSheet, PilotText, PilotTile, SectionTitle } from '../../components/pilot';
+import { AnimatedValue, Reveal } from '../../components/motion';
+import { Trends } from '../../components/Charts';
+import { InlineMessage, LoadingState } from '../../components/ui';
 import { deleteFuelEntry } from '../../features/fuel/repository';
 import { useFuelEntries } from '../../features/fuel/useFuelEntries';
-import { getLatestFuelReading } from '../../features/fuel/calculations';
+import { getLatestFuelReading, localMonthKey } from '../../features/fuel/calculations';
 import { formatFuelDate, formatFuelQuantity, formatRupees } from '../../features/fuel/formatters';
 import type { FuelEntry } from '../../features/fuel/types';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import { fuelLabels } from '../../components/VehicleHero';
+import { E0_FINDER_ROUTE, E0_FINDER_TITLE } from '../../features/premium/e0';
+import { useFuelDataActivation } from '../../features/fuelPrices/useFuelDataActivation';
+import { checkFuelCatalogue } from '../../features/stations/search';
 
-const vehicleSections = [{ value: 'records', label: 'Fuel Records' }, { value: 'insights', label: 'Mileage & Expenses' }] as const;
+const profile = Constants.expoConfig?.extra?.buildProfile;
+
+const discovery = [
+  { label: 'Nearby', icon: 'pin', route: '/fuel/nearby' },
+  { label: 'Prices', icon: 'price', route: '/fuel/prices' },
+  { label: E0_FINDER_TITLE, icon: 'shield', route: E0_FINDER_ROUTE },
+  { label: 'Trip planner', icon: 'route', route: '/trip-planner' },
+] as const;
 
 export default function FuelScreen() {
   const database = useSQLiteContext();
   const { colors } = useAppTheme();
-  const { selectedVehicle } = useSelectedVehicle();
+  const { selectedVehicle: vehicle } = useSelectedVehicle();
   const { entries, insights, isLoading, error, refresh } = useFuelEntries();
-  const latestFuelReading = getLatestFuelReading(entries);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [vehicleSection, setVehicleSection] = useState<'records' | 'insights'>('records');
-  const segmentByEndEntry = new Map(insights.mileageSegments.map((segment) => [segment.endEntryId, segment]));
+  const [actionError, setActionError] = useState('');
+  const [panel, setPanel] = useState<'history' | 'analytics' | FuelEntry>();
+  const [limit, setLimit] = useState(20);
+  const close = () => setPanel(undefined);
+  const latest = insights.latestMileage;
+  const month = localMonthKey(new Date().toISOString());
+  const monthEntries = entries.filter(entry => localMonthKey(entry.refuelled_at) === month);
+  const litres = monthEntries.filter(item => item.quantity_unit === 'litre').reduce((total, item) => total + item.quantity_milliunits, 0);
+  const kilograms = monthEntries.filter(item => item.quantity_unit === 'kg').reduce((total, item) => total + item.quantity_milliunits, 0);
+  const entryFuel = entries.find(entry => entry.id === latest?.endEntryId)?.recorded_fuel_type;
+  const trend = insights.mileageSegments.filter(item => item.quantityUnit === latest?.quantityUnit &&
+    entries.find(entry => entry.id === item.endEntryId)?.recorded_fuel_type === entryFuel).slice(-6);
+  const unit = latest?.quantityUnit === 'kg' ? 'kg' : 'L';
+  const latestReading = getLatestFuelReading(entries);
+  const history = [...entries].reverse();
 
-  const confirmDelete = (entry: FuelEntry) => {
-    Alert.alert(
-      'Delete this refill?',
-      'This removes the fuel record. Any mileage calculation that used it will be recalculated.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete record',
-          style: 'destructive',
-          onPress: () => {
-            void deleteFuelEntry(database, entry.id, entry.vehicle_id).then(() => {
-              setActionError(null);
-              refresh();
-            }).catch(() => {
-              setActionError('The fuel record could not be deleted. Please try again.');
-            });
-          },
-        },
-      ],
-    );
-  };
+  useFuelDataActivation(useCallback(() => {
+    void checkFuelCatalogue(database, profile).catch(() => {});
+  }, [database]));
 
-  if (!selectedVehicle) {
-    return (
-      <Screen>
-        <FuelAssistant />
-        <AppButton label="Smart Trip Planner" variant="secondary" onPress={() => router.push('/trip-planner')} />
-        <AppButton label="Scan Fuel Receipt" variant="secondary" onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel' } })} />
-        <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>My Vehicle</Text>
-        <Card>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>Choose a vehicle first</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>Fuel entries are saved to one vehicle at a time. Add a vehicle or select one in My Vehicles.</Text>
-          <AppButton label="Go to My Vehicles" onPress={() => router.push('/(tabs)/vehicles')} />
-        </Card>
-      </Screen>
-    );
+  function confirmDelete(entry: FuelEntry) {
+    close();
+    Alert.alert('Delete this refill?', 'Mileage based on this refill will be recalculated.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete refill', style: 'destructive', onPress: () => {
+        void deleteFuelEntry(database, entry.id, entry.vehicle_id).then(() => { setActionError(''); refresh(); })
+          .catch(() => setActionError('The fuel record could not be deleted. Please try again.'));
+      } },
+    ]);
   }
-
-  const isElectric = selectedVehicle.fuel_type === 'electric';
-
-  return (
-    <Screen>
-      <FuelAssistant />
-      <AppButton label="Smart Trip Planner" variant="secondary" onPress={() => router.push('/trip-planner')} />
-      <AppButton label="Scan Fuel Receipt" variant="secondary" onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel' } })} />
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>My Vehicle</Text>
-      <Text style={[styles.cardTitle, { color: colors.text }]}>{selectedVehicle.name} · {selectedVehicle.manufacturer} {selectedVehicle.model}</Text>
-      <ChoiceField label="Vehicle fuel" value={vehicleSection} options={[...vehicleSections]} onChange={setVehicleSection} />
-      <Text style={[styles.body, { color: colors.muted }]}>Profile odometer: {selectedVehicle.current_odometer_km.toLocaleString('en-IN')} km</Text>
-      {latestFuelReading ? <Text style={[styles.body, { color: colors.muted }]}>Latest fuel reading: {latestFuelReading.odometer_km.toLocaleString('en-IN')} km</Text> : null}
-      {actionError ? <InlineMessage tone="error">{actionError}</InlineMessage> : null}
-
-      {isLoading ? <LoadingState label="Loading fuel records…" /> : error ? (
-        <Card>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>Your records are unavailable</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>{error}</Text>
-          <AppButton label="Try again" onPress={refresh} variant="secondary" />
-        </Card>
-      ) : isElectric && entries.length === 0 ? (
-        <Card>
-          <Text style={[styles.cardTitle, { color: colors.text }]}>Charging records are deferred</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>Electric charging records are unavailable.</Text>
-        </Card>
-      ) : (
-        <>
-          {isElectric ? <InlineMessage>Charging records are deferred. Previously saved refills remain available below.</InlineMessage> : null}
-          {vehicleSection === 'insights' && <><View style={styles.summaryRow}>
-            <Card style={styles.summaryCard}>
-              <Metric label="SPENT THIS MONTH" value={formatRupees(insights.monthSpendPaise)} />
-              <Text style={[styles.small, { color: colors.muted }]}>From saved refills</Text>
-            </Card>
-            <Card style={styles.summaryCard}>
-              <Metric label="ALL-TIME FUEL SPEND" value={formatRupees(insights.allTimeSpendPaise)} />
-              <Text style={[styles.small, { color: colors.muted }]}>{entries.length} {entries.length === 1 ? 'record' : 'records'}</Text>
-            </Card>
-          </View>
-
-          <Card style={{ backgroundColor: colors.surfaceRaised }}>
-            <Text style={[styles.kicker, { color: colors.accent }]}>FULL-TANK EFFICIENCY</Text>
-            {insights.latestMileage ? (
-              <>
-                <View style={styles.efficiencyRow}>
-                  <Text style={[styles.efficiencyValue, { color: colors.text }]}>{insights.latestMileage.efficiencyKmPerUnit.toFixed(1)}</Text>
-                  <Text style={[styles.efficiencyUnit, { color: colors.muted }]}>km/{insights.latestMileage.quantityUnit === 'kg' ? 'kg' : 'L'}</Text>
-                </View>
-                <Text style={[styles.body, { color: colors.muted }]}>
-                  {insights.latestMileage.distanceKm.toLocaleString('en-IN')} km across recorded refills · {formatRupees(Math.round(insights.latestMileage.costPerKmRupees * 100))}/km
-                </Text>
-              </>
-            ) : (
-              <Text style={[styles.body, { color: colors.muted }]}>Mileage appears after two full-tank refills and the refills between them are recorded.</Text>
-            )}
-          </Card></>}
-
-          {vehicleSection === 'records' && <>{!isElectric ? <AppButton label="＋  Record a refill" onPress={() => router.push('/fuel/new')} /> : null}
-          <View style={styles.listHeading}>
-            <Text style={[styles.cardTitle, { color: colors.text }]}>Refill history</Text>
-            <Text style={[styles.small, { color: colors.muted }]}>Newest first</Text>
-          </View>
-
-          {entries.length === 0 ? (
-            <Card>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>No refills recorded</Text>
-              <Text style={[styles.body, { color: colors.muted }]}>Add the next refill with its odometer reading, quantity, and amount paid. Your saved entries stay on this device.</Text>
-            </Card>
-          ) : (
-            <View style={styles.entryList}>
-              {[...entries].reverse().map((entry) => {
-                const segment = segmentByEndEntry.get(entry.id);
-                return (
-                  <Card key={entry.id} style={styles.entryCard}>
-                    <View style={styles.entryTop}>
-                      <View style={styles.entryTitleBlock}>
-                        <Text style={[styles.entryDate, { color: colors.text }]}>{formatFuelDate(entry.refuelled_at)}</Text>
-                        <Text style={[styles.small, { color: colors.muted }]}>{entry.odometer_km.toLocaleString('en-IN')} km on odometer{entry.recorded_fuel_type ? ` · ${entry.recorded_fuel_type.toUpperCase()}` : ''}</Text>
-                      </View>
-                      <View style={[styles.fillBadge, { backgroundColor: entry.is_full_tank ? colors.accentSoft : colors.surfaceRaised }]}>
-                        <Text style={[styles.fillBadgeText, { color: entry.is_full_tank ? colors.accent : colors.muted }]}>{entry.is_full_tank ? 'FULL TANK' : 'PARTIAL'}</Text>
-                      </View>
-                    </View>
-                    <View style={styles.moneyRow}>
-                      <Text style={[styles.entryQuantity, { color: colors.text }]}>{formatFuelQuantity(entry.quantity_milliunits, entry.quantity_unit)}</Text>
-                      <Text style={[styles.entryCost, { color: colors.text }]}>{formatRupees(entry.cost_paise)}</Text>
-                    </View>
-                    {segment ? (
-                      <View style={[styles.mileageNote, { backgroundColor: colors.accentSoft }]}>
-                        <Text style={[styles.mileageNoteText, { color: colors.accent }]}>
-                          {segment.efficiencyKmPerUnit.toFixed(1)} km/{segment.quantityUnit === 'kg' ? 'kg' : 'L'} over {segment.distanceKm.toLocaleString('en-IN')} km since the previous full tank
-                        </Text>
-                      </View>
-                    ) : null}
-                    <View style={[styles.entryActions, { borderTopColor: colors.border }]}>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Edit refill from ${formatFuelDate(entry.refuelled_at)}`} onPress={() => router.push(`/fuel/${entry.id}/edit`)}>
-                        <Text style={[styles.actionLink, { color: colors.accent }]}>Edit</Text>
-                      </Pressable>
-                      <Pressable accessibilityRole="button" accessibilityLabel={`Delete refill from ${formatFuelDate(entry.refuelled_at)}`} onPress={() => confirmDelete(entry)}>
-                        <Text style={[styles.actionLink, { color: colors.danger }]}>Delete</Text>
-                      </Pressable>
-                    </View>
-                  </Card>
-                );
-              })}
-            </View>
-          )}</>}
-
-          <Text style={[styles.disclaimer, { color: colors.muted }]}>Mileage uses only recorded quantities between consecutive full-tank entries. Missing refill records can make the result inaccurate.</Text>
-        </>
-      )}
-    </Screen>
-  );
+  function row(entry: FuelEntry) {
+    return <PilotRow key={entry.id} icon="fuel"
+      title={formatFuelQuantity(entry.quantity_milliunits, entry.quantity_unit) + ' · ' + formatRupees(entry.cost_paise)}
+      detail={formatFuelDate(entry.refuelled_at) + ' · ' + entry.odometer_km.toLocaleString('en-IN') + ' km'}
+      onPress={() => setPanel(entry)} />;
+  }
+  return <PilotScreen tab>
+    <PilotHeader title="Fuel" subtitle={vehicle ? vehicle.name + ' · ' + fuelLabels[vehicle.fuel_type] : undefined}
+      action={vehicle && <PilotIconButton label="Fuel analytics" icon="chart" onPress={() => setPanel('analytics')} />} />
+    {isLoading ? <LoadingState label="Loading your fuel records…" /> : vehicle && <PilotPanel>
+      <PilotText kind="eyebrow" tone="muted">Latest recorded mileage</PilotText>
+      <PilotText kind="display">{latest ? latest.efficiencyKmPerUnit.toFixed(1) + ' km/' + unit : 'No mileage yet'}</PilotText>
+      <PilotText kind="caption" tone="muted">{latest ? 'From your latest valid full-tank interval' : 'Record two full tanks and all refills between them.'}</PilotText>
+      <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 10 }}>
+        <ActionPair>
+          <ActionSlot>
+            <PilotText kind="eyebrow" tone="muted">Spent this month</PilotText>
+            <AnimatedValue value={insights.monthSpendPaise} format={formatRupees} style={{ color: colors.text, fontSize: 20, fontWeight: '800' }} />
+          </ActionSlot>
+          <ActionSlot>
+            <PilotText kind="eyebrow" tone="muted">Fuel logged this month</PilotText>
+            <PilotText kind="label">{[litres && formatFuelQuantity(litres, 'litre'), kilograms && formatFuelQuantity(kilograms, 'kg')].filter(Boolean).join(' · ') || 'No refills'}</PilotText>
+          </ActionSlot>
+        </ActionPair>
+      </View>
+    </PilotPanel>}
+    {(error || actionError) && <><InlineMessage tone="error">{actionError || error}</InlineMessage>{error && <PilotAction label="Reload fuel records" secondary onPress={refresh} />}</>}
+    <ActionPair>
+      <ActionSlot><PilotAction icon="plus" label="Log fuel" disabled={vehicle?.fuel_type === 'electric'}
+        onPress={() => router.push(vehicle ? '/fuel/new' : '/vehicles/new')} /></ActionSlot>
+      <ActionSlot><PilotAction icon="receipt" label="Scan receipt" secondary onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel' } })} /></ActionSlot>
+    </ActionPair>
+    {vehicle?.fuel_type === 'electric' && <PilotText tone="muted">Charging records are unavailable. Saved refills can still be reviewed.</PilotText>}
+    <SectionTitle title="Find fuel on the go" />
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {discovery.map(item => <PilotTile key={item.route} label={item.label} icon={item.icon} onPress={() => router.push(item.route)} />)}
+    </View>
+    {vehicle && <>
+      <SectionTitle title="Recent refills" action="See history" onPress={() => { setLimit(20); setPanel('history'); }} />
+      {history.length ? <PilotPanel style={{ padding: 0, gap: 0 }}>{history.slice(0, 4).map(row)}</PilotPanel> :
+        <PilotPanel><PilotText kind="label">No refills recorded</PilotText><PilotText tone="muted">Add a refill to start tracking spending and mileage.</PilotText></PilotPanel>}
+      {trend.length >= 2 && <PilotPanel>
+        <SectionTitle title="Mileage trend" />
+        <Trends label="Mileage per full-tank interval" format={value => value.toFixed(1) + ' km/' + unit}
+          values={trend.map((item, index) => ({ label: formatFuelDate(item.endDate) + ' · ' + (index + 1), shortLabel: String(index + 1), value: item.efficiencyKmPerUnit }))} />
+      </PilotPanel>}
+    </>}
+    {panel === 'history' && <PilotSheet title="Refill history" onClose={close}>
+      {!history.length && <PilotText tone="muted">No refills recorded.</PilotText>}
+      {history.slice(0, limit).map(row)}
+      {history.length > limit && <PilotAction label="Show more refills" secondary onPress={() => setLimit(count => count + 20)} />}
+    </PilotSheet>}
+    {panel === 'analytics' && <PilotSheet title="Fuel analytics" onClose={close}>
+      <Reveal><PilotPanel>
+        <PilotText kind="eyebrow" tone="muted">All-time fuel spending</PilotText>
+        <PilotText kind="display">{formatRupees(insights.allTimeSpendPaise)}</PilotText>
+        <PilotText tone="muted">{entries.length} recorded refills{latestReading ? ' · Latest odometer ' + latestReading.odometer_km.toLocaleString('en-IN') + ' km' : ''}</PilotText>
+        {latest && <PilotText>{formatRupees(Math.round(latest.costPerKmRupees * 100))}/km over {latest.distanceKm} km in the latest valid interval.</PilotText>}
+      </PilotPanel></Reveal>
+      <PilotText tone="muted">Mileage uses recorded quantities between consecutive full-tank refills. Missing refills can affect the result.</PilotText>
+    </PilotSheet>}
+    {typeof panel === 'object' && vehicle?.id === panel.vehicle_id && <PilotSheet title="Refill details" onClose={close}>
+      <PilotText kind="display">{formatRupees(panel.cost_paise)}</PilotText>
+      <PilotText>{formatFuelQuantity(panel.quantity_milliunits, panel.quantity_unit)} · {panel.is_full_tank ? 'Full tank' : 'Partial refill'}</PilotText>
+      <PilotText tone="muted">{formatFuelDate(panel.refuelled_at)} · {panel.odometer_km.toLocaleString('en-IN')} km</PilotText>
+      {insights.mileageSegments.find(item => item.endEntryId === panel.id) && <PilotText tone="teal">
+        {insights.mileageSegments.find(item => item.endEntryId === panel.id)?.efficiencyKmPerUnit.toFixed(1)} km/{panel.quantity_unit === 'kg' ? 'kg' : 'L'} over the full-tank interval
+      </PilotText>}
+      <PilotAction label="Edit refill" onPress={() => { close(); router.push(`/fuel/${panel.id}/edit`); }} />
+      <PilotAction label="Delete refill" secondary onPress={() => confirmDelete(panel)} />
+    </PilotSheet>}
+  </PilotScreen>;
 }
-
-const styles = StyleSheet.create({
-  heading: { fontSize: 23, fontWeight: '800', letterSpacing: -0.4 },
-  summaryRow: { flexDirection: 'row', gap: 10 },
-  summaryCard: { flex: 1, padding: 14, gap: 6 },
-  small: { fontSize: 11 },
-  cardTitle: { fontSize: 16, fontWeight: '800' },
-  body: { fontSize: 13, lineHeight: 20 },
-  kicker: { fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
-  efficiencyRow: { flexDirection: 'row', alignItems: 'baseline', gap: 7 },
-  efficiencyValue: { fontSize: 36, fontWeight: '900' },
-  efficiencyUnit: { fontSize: 15, fontWeight: '700' },
-  listHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  entryList: { gap: 12 },
-  entryCard: { padding: 15, gap: 12 },
-  entryTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  entryTitleBlock: { flex: 1, gap: 4 },
-  entryDate: { fontSize: 14, fontWeight: '800' },
-  fillBadge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6 },
-  fillBadgeText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
-  moneyRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  entryQuantity: { fontSize: 18, fontWeight: '800' },
-  entryCost: { fontSize: 17, fontWeight: '800' },
-  mileageNote: { borderRadius: 9, padding: 10 },
-  mileageNoteText: { fontSize: 12, fontWeight: '700', lineHeight: 18 },
-  entryActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 11 },
-  actionLink: { fontSize: 13, fontWeight: '800' },
-  disclaimer: { fontSize: 11, lineHeight: 17, textAlign: 'center' },
-});

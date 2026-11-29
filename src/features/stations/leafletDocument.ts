@@ -8,12 +8,13 @@ export function leafletDocument(assets: { css: string; script: string }, dark: b
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://tile.openstreetmap.org data:">
 <style>${assets.css}${clusterAssets?.css ?? ''}
-html,body,#map{height:100%;margin:0} #map{background:${dark ? '#192832' : '#e9eee9'}}
+html,body,#map{height:100%;margin:0} #map{background:${dark ? '#25363E' : '#DCE6E4'}}
 .leaflet-tile-pane{filter:${dark ? 'invert(0.88) hue-rotate(175deg) saturate(0.67) brightness(0.90)' : 'none'}}
 .pin{display:grid;place-items:center;box-sizing:border-box;height:100%;width:100%;padding:0;border:2px solid white;border-radius:50%;color:white;font:700 12px system-ui;background:#087968;box-shadow:0 2px 5px #0005}
 .cluster{box-shadow:0 0 0 2px #08796880}.gps{background:#2466c7}
 .selected{box-shadow:0 0 0 3px #172b3e,0 2px 6px #0007}
 .leaflet-control-attribution{max-width:96%;background:#fffffff0!important}
+${mode === 'trip' ? `.leaflet-control-zoom a{width:48px;height:48px;line-height:48px;background:${dark ? '#19222D' : '#fff'};color:${dark ? '#F1F5F9' : '#17232F'};border-color:${dark ? '#344352' : '#CED8DE'}}` : ''}
 </style></head>
 <body><div id="map" role="region" aria-label="${mode === 'trip' ? 'Trip route map' : 'Fuel station map'}"></div>
 <script>${assets.script.replace(/<\/script/gi, '<\\/script')}</script>
@@ -182,7 +183,7 @@ window.showTrip = function(data) {
   if (routePoints.length) {
     const line = routePoints.map(toLeaflet);
     L.polyline(line, {color:'#163e55', weight:9, opacity:0.82, interactive:false}).addTo(tripLayer);
-    L.polyline(line, {color:'#40d7a8', weight:5, opacity:1, interactive:false}).addTo(tripLayer);
+    L.polyline(line, {color:'${dark ? '#B7F36A' : '#007A75'}', weight:5, opacity:1, interactive:false}).addTo(tripLayer);
   }
   for (const point of tripWaypoints) {
     marker(point, point.label, point.symbol, point.symbol === 'F' ? '#98611b' : '#2263aa', '', 30).pin.addTo(tripLayer);
@@ -195,11 +196,11 @@ window.showTripStations = function(items) {
 };
 window.fitTrip = function() {
   const fit = [...routePoints, ...tripWaypoints];
-  if (fit.length) map.fitBounds(fit.map(toLeaflet), {padding:[32,32], maxZoom:14, animate:false});
+  if (fit.length) map.fitBounds(fit.map(toLeaflet), {padding:[32,32], maxZoom:14, animate:${!reduceMotion}, duration:0.3});
   else window.showIndia();
 };
 window.centerTrip = function() {
-  if (tripWaypoints.length) map.setView(toLeaflet(tripWaypoints[0]), 13, {animate:false});
+  if (tripWaypoints.length) map.setView(toLeaflet(tripWaypoints[0]), 13, {animate:${!reduceMotion}, duration:0.3});
 };
 map.on('click', event => {
   const point = event.latlng.wrap();

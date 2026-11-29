@@ -3,11 +3,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { AppIcon } from './AppIcon';
 import { useAppTheme } from '../hooks/useAppTheme';
+import { E0_FINDER_ROUTE, E0_FINDER_TITLE } from '../features/premium/e0';
 
 const links = [
   { title: 'Fuel Map', detail: 'Find nearby stations', path: '/fuel/nearby', icon: 'map' },
   { title: 'Fuel Prices', detail: 'Outlet observations and city references', path: '/fuel/prices', icon: 'price' },
-  { title: 'E0 Explorer', detail: 'Find outlets with verified ethanol-free petrol', path: '/fuel/premium', icon: 'premium' },
+  { title: E0_FINDER_TITLE, detail: 'Find outlets listing petrol offered without ethanol blending', path: E0_FINDER_ROUTE, icon: 'shield' },
 ] as const;
 
 export function FuelAssistant({ compact = false }: { compact?: boolean }) {

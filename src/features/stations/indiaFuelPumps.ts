@@ -1,3 +1,5 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { catalogueCachePrefix, pruneCatalogueShards, readStationCache, writeStationCache } from './cache.ts';
 import { sourceText } from './displayName.ts';
 import { distance, type Point, type Radius, type Station } from './provider.ts';
 import type { OutletFuelPrice, PriceFuel } from '../fuelPrices/model.ts';
@@ -13,6 +15,12 @@ const hosts: Record<Brand, string> = {
   JioBP: 'netmanager.ril.com', Nayara: 'nayaraenergy.com', Shell: 'shellretaillocator.geoapp.me',
 };
 type Shard = { prefix: string; file: string; count: number };
+type HttpValidator = { etag?: string; lastModified?: string };
+type Manifest = HttpValidator & { data: unknown; shards: Shard[]; generatedAt: string; checkedAt: string };
+export type CatalogueSync = { generatedAt: string; checkedAt: string; offline: boolean };
+export type CatalogueCacheState = { revision: string; sync: CatalogueSync };
+const checkInterval = 15 * 60_000;
+const manualCheckInterval = 10_000;
 export type CatalogueCoverage = { total: number; shards: number; cells: (Point & { count: number })[] };
 type Product = { name: string; fuel: PriceFuel; type: OutletFuelPrice['productClass']; paise: number | null };
 export type OutletListing = {
@@ -184,12 +192,23 @@ function normalizeIndiaListings(stations: Station[]) {
 }
 
 export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
-  let manifest: { shards: Shard[]; expires: number } | undefined;
+  const brandsKey = [...approved].sort().join('+');
+  const manifestKey = catalogueCachePrefix + 'manifest/' + brandsKey;
+  let manifest: Manifest | undefined;
+  let diskRead = false;
+  let offline = false;
+  let lastManualCheck = -Infinity;
   let pausedUntil = 0;
   let queue = Promise.resolve();
   const files = new Map<string, Station[]>();
 
-  async function get(path: string, signal?: AbortSignal) {
+  function enqueue<T>(work: () => Promise<T>) {
+    const task = queue.then(work);
+    queue = task.then(() => undefined, () => undefined);
+    return task;
+  }
+
+  async function get(path: string, signal?: AbortSignal, validator?: HttpValidator) {
     if (signal?.aborted) throw Error('Station search cancelled.');
     if (Date.now() < pausedUntil) throw Error('India Fuel Pumps is temporarily unavailable.');
     const controller = new AbortController();
@@ -197,18 +216,23 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
     signal?.addEventListener('abort', cancel, { once: true });
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(base + path, {
-        headers: { Accept: 'application/vnd.github.raw+json' },
-        signal: controller.signal,
-      });
+      const headers: Record<string, string> = { Accept: 'application/vnd.github.raw+json' };
+      if (validator?.etag) headers['If-None-Match'] = validator.etag;
+      else if (validator?.lastModified) headers['If-Modified-Since'] = validator.lastModified;
+      const response = await fetch(base + path, { headers, signal: controller.signal });
+      if (response.status === 304 && (validator?.etag || validator?.lastModified)) return { unchanged: true as const };
       if (!response.ok) {
-        const retryAfter = Number(response.headers.get('Retry-After'));
+        const retryAfter = response.headers.get('Retry-After');
+        const retryMs = retryAfter && Number.isFinite(Number(retryAfter))
+          ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter ?? '');
         const exhausted = response.headers.get('X-RateLimit-Remaining') === '0';
         const reset = exhausted ? Number(response.headers.get('X-RateLimit-Reset')) * 1000 : 0;
-        pausedUntil = Math.max(Date.now() + 60000, Date.now() + (retryAfter || 0) * 1000, reset || 0);
+        pausedUntil = Math.max(Date.now() + 60000, retryMs || 0, reset || 0);
         throw Error('India Fuel Pumps HTTP ' + response.status + '.');
       }
-      return await response.json() as unknown;
+      return { unchanged: false as const, data: await response.json() as unknown,
+        etag: response.headers.get('ETag') ?? undefined,
+        lastModified: response.headers.get('Last-Modified') ?? undefined };
     } catch (error) {
       if (signal?.aborted) throw Error('Station search cancelled.');
       pausedUntil = Math.max(pausedUntil, Date.now() + 60000);
@@ -222,27 +246,126 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
     }
   }
 
-  async function loadManifest(refresh: boolean, signal?: AbortSignal) {
+  function decodeManifest(data: unknown, checkedAt: string, validator: HttpValidator): Manifest {
+    return {
+      data, checkedAt, ...validator,
+      generatedAt: sourceText(record(data)?.generatedAt),
+      shards: parseIndiaFuelIndex(data, approved),
+    };
+  }
+
+  async function restoreManifest(db?: SQLiteDatabase) {
+    if (!db || diskRead) return;
+    diskRead = true;
+    if (manifest) return;
+    try {
+      const row = await readStationCache(db, manifestKey);
+      if (!row || !Number.isFinite(Date.parse(row.fetched))) return;
+      const saved = record(JSON.parse(row.payload));
+      manifest = decodeManifest(saved?.data, row.fetched, {
+        etag: sourceText(saved?.etag) || undefined, lastModified: sourceText(saved?.lastModified) || undefined,
+      });
+    } catch { /* An unreadable cache is replaced after a successful check. */ }
+  }
+
+  async function loadManifest(refresh: boolean, signal?: AbortSignal, db?: SQLiteDatabase) {
     if (signal?.aborted) throw Error('Station search cancelled.');
-    if (!manifest || manifest.expires <= Date.now() || refresh) {
+    await restoreManifest(db);
+    const now = Date.now();
+    const manual = refresh && now - lastManualCheck >= manualCheckInterval;
+    if (!manifest || now - Date.parse(manifest.checkedAt) >= checkInterval || manual || (offline && now >= pausedUntil)) {
       try {
-        manifest = { shards: parseIndiaFuelIndex(await get('index.json', signal), approved), expires: Date.now() + 15 * 60000 };
+        if (manual) lastManualCheck = now;
+        const result = await get('index.json', signal, manifest);
+        const checkedAt = new Date(Date.now()).toISOString();
+        if (result.unchanged) {
+          if (!manifest) throw Error('India Fuel Pumps returned no cached index.');
+          manifest = { ...manifest, checkedAt };
+        } else {
+          const next = decodeManifest(result.data, checkedAt, { etag: result.etag, lastModified: result.lastModified });
+          if (manifest && Date.parse(next.generatedAt) < Date.parse(manifest.generatedAt)) {
+            throw Error('India Fuel Pumps returned an older catalogue.');
+          }
+          manifest = next;
+        }
+        offline = false;
+        if (db) {
+          const saved = { data: manifest.data, etag: manifest.etag, lastModified: manifest.lastModified };
+          await writeStationCache(db, manifestKey, saved, checkedAt).catch(() => undefined);
+        }
       } catch (error) {
-        if (!manifest || refresh || signal?.aborted) throw error;
+        if (signal?.aborted) throw error;
+        if (pausedUntil <= Date.now()) pausedUntil = Date.now() + 60_000;
+        offline = true;
+        if (!manifest) throw error;
       }
     }
     return manifest;
   }
 
-  async function readShards(shards: readonly Shard[], include: (station: Station) => boolean, signal?: AbortSignal) {
+  function sync(index: Manifest): CatalogueSync {
+    return { generatedAt: index.generatedAt, checkedAt: index.checkedAt, offline };
+  }
+
+  function cacheState(index: Manifest, shards: readonly Shard[]): CatalogueCacheState {
+    return { revision: shards.map(shard => shard.file).sort().join(','), sync: sync(index) };
+  }
+
+  function areaShards(index: Manifest, area: string, radius: Radius) {
+    const [latitude, longitude] = area.split(',').map(Number);
+    return indiaFuelShards(index.shards, { latitude, longitude }, radius);
+  }
+
+  function corridorShards(index: Manifest, centres: readonly Point[]) {
+    const shards = new Map<string, Shard>();
+    for (const centre of centres) {
+      // Centres are at most 20 km apart. Twenty-five kilometres retains
+      // candidates near either edge, before exact route filtering.
+      for (const shard of indiaFuelShards(index.shards, centre, 25)) shards.set(shard.file, shard);
+    }
+    return [...shards.values()];
+  }
+
+  function inCatalogueArea(area: string) {
+    const [latitude, longitude] = area.split(',').map(Number);
+    return latitude >= 6 && latitude <= 38 && longitude >= 67 && longitude <= 99;
+  }
+
+  function normalize(data: unknown): Station[] {
+    if (!Array.isArray(data)) throw Error('Invalid saved India Fuel Pumps results.');
+    return (data as Station[]).filter(({ outletListing }) => outletListing && approved.has(outletListing.brand) &&
+      Array.isArray(outletListing.products) && !!sourceHref(outletListing.sourceUrl, outletListing.brand));
+  }
+
+  async function loadShard(shard: Shard, signal?: AbortSignal, db?: SQLiteDatabase) {
+    const key = catalogueCachePrefix + 'shard/' + brandsKey + '/' + shard.file;
+    const memory = files.get(shard.file);
+    if (memory) return memory;
+    if (db) {
+      try {
+        const saved = await readStationCache(db, key);
+        if (saved) return normalize(JSON.parse(saved.payload));
+      } catch { /* Malformed saved outlets are replaced after a fresh fetch. */ }
+    }
+    const response = await get(shard.file, signal);
+    const fetched = new Date(Date.now()).toISOString();
+    const stations = readIndiaFuelShard(response.unchanged ? undefined : response.data, shard, approved, fetched);
+    if (db) {
+      await writeStationCache(db, key, stations, fetched).catch(() => undefined);
+      await pruneCatalogueShards(db).catch(() => undefined);
+    }
+    return stations;
+  }
+
+  async function readShards(shards: readonly Shard[], include: (station: Station) => boolean, signal?: AbortSignal,
+    db?: SQLiteDatabase) {
     const stations: Station[] = [];
     let loaded = 0;
     let failure: unknown;
     for (const shard of shards.slice(0, 12)) {
       if (signal?.aborted) throw Error('Station search cancelled.');
       try {
-        let saved = files.get(shard.file);
-        if (!saved) saved = readIndiaFuelShard(await get(shard.file, signal), shard, approved, new Date().toISOString());
+        const saved = await loadShard(shard, signal, db);
         files.delete(shard.file);
         files.set(shard.file, saved);
         if (files.size > 12) files.delete(files.keys().next().value!);
@@ -257,55 +380,54 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
     return { data: normalizeIndiaListings(stations), limited: loaded < shards.length, partial: loaded < shards.length };
   }
 
-  async function load(area: string, radius: Radius, refresh: boolean) {
+  async function load(area: string, radius: Radius, refresh: boolean, db?: SQLiteDatabase) {
     if (!approved.size) return { data: [], limited: false };
     const [latitude, longitude] = area.split(',').map(Number);
     const origin = { latitude, longitude };
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-        latitude < 6 || latitude > 38 || longitude < 67 || longitude > 99) return { data: [], limited: false };
-    const index = await loadManifest(refresh);
-    return readShards(indiaFuelShards(index.shards, origin, radius), station => distance(origin, station) <= radius + 0.8);
+    if (!inCatalogueArea(area)) return { data: [], limited: false };
+    const index = await loadManifest(refresh, undefined, db);
+    const shards = indiaFuelShards(index.shards, origin, radius);
+    const result = await readShards(shards, station => distance(origin, station) <= radius + 0.8, undefined, db);
+    return { ...result, catalogue: cacheState(index, shards) };
   }
 
   return {
-    cachePrefix: 'india-fuel-pumps/' + [...approved].sort().join('+') + '/',
+    cachePrefix: 'india-fuel-pumps/' + brandsKey + '/',
     coverage() {
-      const task = queue.then(async () => catalogueCoverage((await loadManifest(false)).shards));
-      queue = task.then(() => undefined, () => undefined);
-      return task;
+      return enqueue(async () => catalogueCoverage((await loadManifest(false)).shards));
     },
-    normalize(data: unknown): Station[] {
-      if (!Array.isArray(data)) throw Error('Invalid saved India Fuel Pumps results.');
-      return (data as Station[]).filter(({ outletListing }) => outletListing && approved.has(outletListing.brand) &&
-        Array.isArray(outletListing.products) && !!sourceHref(outletListing.sourceUrl, outletListing.brand));
+    normalize,
+    check(db: SQLiteDatabase, refresh = false) {
+      return enqueue(async () => approved.size ? sync(await loadManifest(refresh, undefined, db)) : undefined);
     },
-    fetch(area: string, radius: Radius, refresh = false) {
-      const task = queue.then(() => load(area, radius, refresh)).catch((error: unknown) => {
-        if (pausedUntil <= Date.now()) pausedUntil = Date.now() + 60000;
-        throw error;
+    prepareArea(db: SQLiteDatabase, area: string, radius: Radius, refresh: boolean) {
+      return enqueue(async () => {
+        if (!approved.size || !inCatalogueArea(area)) return;
+        const index = await loadManifest(refresh, undefined, db);
+        return cacheState(index, areaShards(index, area, radius));
       });
-      queue = task.then(() => undefined, () => undefined);
-      return task.then(result => ({ ...result, source: INDIA_FUEL_PUMPS }));
     },
-    fetchCorridor(centres: readonly Point[], signal?: AbortSignal) {
-      const task = queue.then(async () => {
-        if (!approved.size || !centres.length) return { data: [], partial: true, limited: true };
-        const index = await loadManifest(false, signal);
-        const shards = new Map<string, Shard>();
-        for (const centre of centres) {
-          // Centres are at most 20 km apart. Twenty-five kilometres retains
-          // candidates near either edge, before exact route filtering.
-          for (const shard of indiaFuelShards(index.shards, centre, 25)) shards.set(shard.file, shard);
-        }
-        const selected = [...shards.values()];
+    prepareCorridor(db: SQLiteDatabase, centres: readonly Point[], refresh: boolean, signal?: AbortSignal) {
+      return enqueue(async () => {
+        if (!approved.size || !centres.length) return;
+        const index = await loadManifest(refresh, signal, db);
+        return cacheState(index, corridorShards(index, centres));
+      });
+    },
+    fetch(area: string, radius: Radius, refresh = false, db?: SQLiteDatabase) {
+      return enqueue(async () => ({ ...await load(area, radius, refresh, db), source: INDIA_FUEL_PUMPS }));
+    },
+    fetchCorridor(centres: readonly Point[], signal?: AbortSignal, db?: SQLiteDatabase) {
+      return enqueue(async () => {
+        if (!approved.size || !centres.length) return { data: [], partial: true, limited: true, catalogue: undefined };
+        const index = await loadManifest(false, signal, db);
+        const selected = corridorShards(index, centres);
         const evenlySpaced = selected.length > 12 ? Array.from({ length: 12 },
           (_, i) => selected[Math.round(i * (selected.length - 1) / 11)]) : selected;
-        const result = await readShards(evenlySpaced, station => centres.some(centre => distance(centre, station) <= 25), signal);
+        const result = await readShards(evenlySpaced, station => centres.some(centre => distance(centre, station) <= 25), signal, db);
         const partial = result.partial || evenlySpaced.length < selected.length;
-        return { ...result, partial, limited: partial };
-      });
-      queue = task.then(() => undefined, () => undefined);
-      return task.then(result => ({ ...result, source: INDIA_FUEL_PUMPS }));
+        return { ...result, partial, limited: partial, catalogue: cacheState(index, selected) };
+      }).then(result => ({ ...result, source: INDIA_FUEL_PUMPS }));
     },
   };
 }

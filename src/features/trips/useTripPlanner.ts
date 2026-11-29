@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
@@ -7,6 +7,8 @@ import type { FuelEntry } from '../fuel/types';
 import { readMetroPrices } from '../fuelPrices/repository';
 import { loadPrices } from '../fuelPrices/service';
 import type { CityFuelPrice } from '../fuelPrices/model';
+import { useFuelDataActivation } from '../fuelPrices/useFuelDataActivation';
+import { checkFuelCatalogue } from '../stations/search';
 import { indiaCities } from '../stations/indiaCities';
 import { distance } from '../stations/provider';
 import { stationBrand } from '../stations/brands';
@@ -49,6 +51,7 @@ export function useTripPlanner(vehicleParam?: string) {
   const [searching, setSearching] = useState(false);
   const [stationError, setStationError] = useState('');
   const stationRequest = useRef<AbortController>(undefined);
+  const corridorRoute = useRef<{ route: TripRoute; radius: 3 | 5 }>(undefined);
   const [selectedStation, setSelectedStation] = useState('');
   const [fuelChoice, setFuelChoice] = useState<TripFuel>();
   const [mileageText, setMileageText] = useState('');
@@ -107,6 +110,7 @@ export function useTripPlanner(vehicleParam?: string) {
   function stopStationSearch() {
     stationRequest.current?.abort();
     stationRequest.current = undefined;
+    corridorRoute.current = undefined;
     setSearching(false);
     setStationError('');
     setCorridor(undefined);
@@ -171,21 +175,38 @@ export function useTripPlanner(vehicleParam?: string) {
     stopStationSearch();
     setRoutes(current => ({ ...current, base: item, active: item, saved: false }));
   }
-  async function findStations(km: 3 | 5 = radius) {
-    if (!route) return;
-    stopStationSearch();
+  const loadCorridor = useCallback(async (km: 3 | 5, manual: boolean) => {
+    if (!route || stationRequest.current) return;
+    if (corridorRoute.current?.radius !== km) {
+      setCorridor(undefined);
+      setSelectedStation('');
+    }
     const controller = new AbortController();
     stationRequest.current = controller;
     setRadius(km);
+    setStationError('');
     setSearching(true);
     try {
-      const result = await searchTripCorridor(db, route.geometry, km, profile, controller.signal);
-      if (!controller.signal.aborted) setCorridor(result);
+      const result = await searchTripCorridor(db, route.geometry, km, profile, controller.signal, manual);
+      if (!controller.signal.aborted) {
+        corridorRoute.current = { route, radius: km };
+        setCorridor(result);
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setStationError(text(cause, 'Route station search is unavailable.'));
     } finally {
       if (stationRequest.current === controller) { stationRequest.current = undefined; setSearching(false); }
     }
+  }, [db, route]);
+
+  useFuelDataActivation(useCallback(() => {
+    const loaded = corridorRoute.current;
+    if (loaded && loaded.route === route) void loadCorridor(loaded.radius, false);
+    else void checkFuelCatalogue(db, profile).catch(() => {});
+  }, [db, loadCorridor, route]));
+
+  function findStations(km: 3 | 5 = radius) {
+    return loadCorridor(km, true);
   }
   function addStation(item: CorridorStation) {
     if (!routes.base || routing || points.middle.length >= MAX_ROUTE_WAYPOINTS ||
@@ -193,7 +214,8 @@ export function useTripPlanner(vehicleParam?: string) {
     const station = item.station;
     const stop: TripWaypoint = { latitude: station.latitude, longitude: station.longitude, kind: 'fuel', label: stationDisplay(station).title,
       station: { id: station.id, brand: stationBrand(station), source: station.source,
-        fuelTags: [...new Set(stationReferences(station).flatMap(ref => ref.fuelTags ?? []))], observedAt: item.retrievedAt } };
+        fuelTags: [...new Set(stationReferences(station).flatMap(ref => ref.fuelTags ?? []))],
+        observedAt: station.outletListing?.capturedAt } };
     const next = { ...points, middle: insertFuelStops(routes.base.geometry, points.middle.filter(point => point.kind === 'via'), [...fuelStops, stop]) };
     setPoints(next);
     setRoutes({ base: routes.base });

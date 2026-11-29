@@ -1,7 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useSegments } from 'expo-router';
+import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
+import { MotionPressable } from './motion';
 import {
   ActivityIndicator,
-  Pressable,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,17 +20,22 @@ import { isLoaded } from 'expo-font';
 
 import { useAppTheme } from '../hooks/useAppTheme';
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+export function Screen({ children, scroll = true, footer }: { children: ReactNode; scroll?: boolean; footer?: ReactNode }) {
   const { colors } = useAppTheme();
+  const segments = useSegments();
+  const inTabs = segments[0] === '(tabs)';
   return (
-    <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={inTabs ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']} style={[styles.safe, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {children}
         </ScrollView>
       ) : (
         <View style={styles.screenContent}>{children}</View>
       )}
+      {footer && <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>{footer}</View>}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -68,8 +77,8 @@ export function AppButton({
     variant === 'primary' ? colors.accent : variant === 'danger' ? colors.dangerSoft : variant === 'secondary' ? colors.surfaceRaised : 'transparent';
   const textColor = variant === 'primary' ? colors.accentText : variant === 'danger' ? colors.danger : colors.text;
   return (
-    <Pressable
-      accessibilityRole="button"
+    <MotionPressable
+      tactile={variant === 'primary'} accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
@@ -80,22 +89,27 @@ export function AppButton({
       ]}
     >
       {loading ? <ActivityIndicator color={textColor} /> : <Text style={[styles.buttonText, { color: textColor }]}>{label}</Text>}
-    </Pressable>
+    </MotionPressable>
   );
 }
 
-export function TextField({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {
+export function TextField({ label, error, onFocus, onBlur, ...props }: TextInputProps & { label: string; error?: string }) {
   const { colors } = useAppTheme();
+  const [focus, setFocus] = useState(false);
   return (
     <View style={styles.fieldWrap}>
-      <Text style={[styles.fieldLabel, { color: colors.text }]}>{label}</Text>
+      <View style={[styles.inputFrame, { backgroundColor: colors.surface, borderColor: error ? colors.danger : focus ? colors.teal : colors.border }]}>
+      <Text style={[styles.fieldLabel, { color: focus ? colors.teal : colors.muted }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
         {...props}
-        style={[styles.input, { backgroundColor: colors.surface, borderColor: error ? colors.danger : colors.border, color: colors.text }, props.style]}
+        onFocus={event => { setFocus(true); onFocus?.(event); }}
+        onBlur={event => { setFocus(false); onBlur?.(event); }}
+        style={[styles.input, { color: colors.text }, props.style]}
       />
-      {error ? <Text style={[styles.fieldError, { color: colors.danger }]}>{error}</Text> : null}
+      </View>
+      {error ? <Text accessibilityLiveRegion="polite" style={[styles.fieldError, { color: colors.danger }]}>{error}</Text> : null}
     </View>
   );
 }
@@ -119,15 +133,15 @@ export function ChoiceField<T extends string>({
         {options.map((option) => {
           const selected = option.value === value;
           return (
-            <Pressable
+            <MotionPressable
               accessibilityRole="radio"
-              accessibilityState={{ selected }}
+              accessibilityState={{ checked: selected }}
               key={option.value}
               onPress={() => onChange(option.value)}
-              style={[styles.choice, { backgroundColor: selected ? colors.accentSoft : colors.surface, borderColor: selected ? colors.accent : colors.border }]}
+              style={[styles.choice, { backgroundColor: selected ? colors.accent : colors.surfaceRaised, borderColor: selected ? colors.accent : colors.border }]}
             >
-              <Text style={[styles.choiceText, { color: selected ? colors.accent : colors.muted }]}>{option.label}</Text>
-            </Pressable>
+              <Text style={[styles.choiceText, { color: selected ? colors.accentText : colors.text }]}>{option.label}</Text>
+            </MotionPressable>
           );
         })}
       </View>
@@ -148,7 +162,7 @@ export function Metric({ label, value, suffix }: { label: string; value: string;
 export function InlineMessage({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'error' }) {
   const { colors } = useAppTheme();
   return (
-    <View style={[styles.message, { backgroundColor: tone === 'error' ? colors.dangerSoft : colors.accentSoft }]}>
+    <View accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'} style={[styles.message, { backgroundColor: tone === 'error' ? colors.dangerSoft : colors.accentSoft }]}>
       <Text style={{ color: tone === 'error' ? colors.danger : colors.text, lineHeight: 20 }}>{children}</Text>
     </View>
   );
@@ -156,30 +170,39 @@ export function InlineMessage({ children, tone = 'info' }: { children: ReactNode
 
 export function LoadingState({ label = 'Loading your garage…' }: { label?: string }) {
   const { colors } = useAppTheme();
+  const reduced = useReducedMotion();
+  const phase = useSharedValue(1);
+  useEffect(() => {
+    phase.value = reduced ? 1 : withRepeat(withTiming(0.56, { duration: 600 }), -1, true);
+    return () => cancelAnimation(phase);
+  }, [phase, reduced]);
+  const pulse = useAnimatedStyle(() => ({ opacity: phase.value }));
   return <View style={[styles.card, styles.loading, { backgroundColor: colors.surface, borderColor: colors.border }]}
     accessibilityLabel={label} accessibilityState={{ busy: true }} accessibilityLiveRegion="polite">
     <Text style={{ color: colors.muted }}>{label}</Text>
-    {[90, 65, 78].map(width => <View key={width} importantForAccessibility="no"
-      style={{ height: 12, width: `${width}%`, backgroundColor: colors.surfaceRaised, borderRadius: 6 }} />)}
+    {[90, 65, 78].map(width => <Animated.View key={width} importantForAccessibility="no"
+      style={[{ height: 12, width: `${width}%`, backgroundColor: colors.surfaceRaised, borderRadius: 6 }, pulse]} />)}
   </View>;
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  screenContent: { flexGrow: 1, padding: 18, paddingBottom: 32, gap: 16 },
+  screenContent: { flexGrow: 1, padding: 20, paddingTop: 14, paddingBottom: 24, gap: 14 },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 20, paddingVertical: 9, gap: 6 },
   heading: { gap: 5, marginTop: 4 },
   eyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 1.7 },
-  title: { fontSize: 30, fontWeight: '800', letterSpacing: -0.6 },
+  title: { fontSize: 25, fontWeight: '800', letterSpacing: -0.6 },
   subtitle: { fontSize: 15, lineHeight: 22 },
-  card: { borderWidth: 1, borderRadius: 20, padding: 17, gap: 12, boxShadow: '0 2px 6px #0d1b290b' },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 15, padding: 14, gap: 12 },
   button: { minHeight: 50, borderWidth: 1, borderRadius: 14, paddingHorizontal: 18, paddingVertical: 13, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 15, fontWeight: '700' },
   fieldWrap: { gap: 7 },
-  fieldLabel: { fontSize: 13, fontWeight: '700' },
-  input: { minHeight: 50, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, fontSize: 15 },
+  fieldLabel: { fontSize: 12, fontWeight: '600', marginHorizontal: 12, marginTop: 8 },
+  inputFrame: { borderWidth: 1, borderRadius: 12 },
+  input: { minHeight: 37, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 7, fontSize: 16 },
   fieldError: { fontSize: 12 },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choice: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  choice: { minHeight: 48, justifyContent: 'center', borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
   choiceText: { fontSize: 13, fontWeight: '700' },
   metricLabel: { fontSize: 12, fontWeight: '600' },
   metricValue: { fontSize: 28, fontWeight: '800', marginTop: 3 },

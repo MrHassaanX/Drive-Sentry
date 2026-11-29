@@ -42,6 +42,7 @@ export type TripDraft = {
 
 export type TripPlan = TripDraft & { id: number; createdAt: string; updatedAt: string };
 type TripSummary = Pick<TripPlan, 'id' | 'vehicleId' | 'title' | 'createdAt' | 'updatedAt'> & { distanceMetres: number | null };
+type TripListItem = TripSummary & { origin: string | null; destination: string | null; fuel: TripAssumptions['fuelType'] | null; mileage: number | null; unitPricePaise: number | null };
 type TripRow = Omit<TripSummary, 'distanceMetres'> & {
   fuelType: TripAssumptions['fuelType'] | null;
   efficiency: number | null;
@@ -136,8 +137,11 @@ function normalizeDraft(draft: TripDraft): TripDraft {
 }
 
 export async function listTrips(db: SQLiteDatabase, vehicleId: number) {
-  return db.getAllAsync<TripSummary>(`SELECT p.id, p.vehicle_id AS vehicleId, p.title,
-      p.created_at AS createdAt, p.updated_at AS updatedAt, r.distance_metres AS distanceMetres
+  return db.getAllAsync<TripListItem>(`SELECT p.id, p.vehicle_id AS vehicleId, p.title,
+      p.created_at AS createdAt, p.updated_at AS updatedAt, r.distance_metres AS distanceMetres,
+      p.fuel_type AS fuel, p.efficiency AS mileage, p.price_paise_per_unit AS unitPricePaise,
+      (SELECT label FROM trip_waypoints WHERE trip_id = p.id AND kind = 'origin') AS origin,
+      (SELECT label FROM trip_waypoints WHERE trip_id = p.id AND kind = 'destination') AS destination
     FROM trip_plans p LEFT JOIN trip_routes r ON r.trip_id = p.id AND r.role = 'active'
     WHERE p.vehicle_id = ? ORDER BY p.updated_at DESC, p.id DESC`, vehicleId);
 }

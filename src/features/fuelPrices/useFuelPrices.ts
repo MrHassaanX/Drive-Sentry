@@ -1,21 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Constants from 'expo-constants';
 import { useSQLiteContext } from 'expo-sqlite';
+import { checkFuelCatalogue } from '../stations/search';
 import { isMetroCity, type CityId, type PriceResult } from './model';
 import { loadPrices } from './service';
+import { useFuelDataActivation } from './useFuelDataActivation';
+
+const profile = Constants.expoConfig?.extra?.buildProfile;
 
 export function useFuelPrices() {
   const database = useSQLiteContext();
   const [cityId, setCityId] = useState<CityId>('delhi');
-  const [request, setRequest] = useState({ force: false });
+  const [request, setRequest] = useState<{ force: boolean }>();
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<PriceResult>();
   const [error, setError] = useState('');
 
+  useFuelDataActivation(useCallback(() => {
+    void checkFuelCatalogue(database, profile).catch(() => {});
+    setRequest({ force: false });
+  }, [database]));
+
   useEffect(() => {
-    if (!isMetroCity(cityId)) return;
+    if (!request || !isMetroCity(cityId)) return;
     let active = true;
     void loadPrices(database, request.force).then(next => {
-      if (active) setResult(next);
+      if (active) {
+        setResult(next);
+        setError('');
+      }
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : 'Metro prices are unavailable.');
     }).finally(() => {

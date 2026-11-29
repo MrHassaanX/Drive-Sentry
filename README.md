@@ -18,7 +18,7 @@ Track refills, fuel spending and service due dates for each vehicle. Plan fuel s
 | **Maintenance** | Log services, plan future work, and see what's due by date or odometer. |
 | **Fuel Map** | Search nearby or explore Indian cities, villages and PIN codes. Browse outlets on a map or list and open directions. |
 | **Indian Fuel Prices** | Check dated outlet observations where available, plus PPAC-backed city references for Delhi, Mumbai, Chennai and Kolkata. |
-| **E0 Explorer** | Look for ethanol-free petrol. Verified E0 requires dated evidence that identifies the outlet and fuel grade. |
+| **E0 Finder** | Find outlets with a recent listing for a grade supported by published composition evidence. Confirm the grade and stock at the pump. |
 | **Document Wallet** | Keep vehicle and owner documents with expiry warnings and optional local reminders. |
 | **Ownership Analytics** | Record additional vehicle expenses, review saved costs, and export vehicle-specific CSV and PDF reports. |
 | **Receipt and service tools** | Review fuel receipts and service invoices, open linked originals, track component warranties and inspect possible repeat repairs. |
@@ -36,7 +36,7 @@ Track refills, fuel spending and service due dates for each vehicle. Plan fuel s
 | **3 · Maintenance** | Service records, schedules and due states | [MdUmairZ](https://github.com/MdUmairZ) |
 | **4A · Fuel Map** | Station discovery, place search, map and directions | [MrHassaanX](https://github.com/MrHassaanX) |
 | **4B · Fuel Prices** | Outlet observations and city reference prices | [MrHassaanX](https://github.com/MrHassaanX) |
-| **4C · E0 Explorer** | Fuel-grade discovery and evidence rules | [MrHassaanX](https://github.com/MrHassaanX) |
+| **4C · E0 Finder** | Ethanol-free petrol discovery and evidence rules | [MrHassaanX](https://github.com/MrHassaanX) |
 
 ## 🛣️ Remaining roadmap
 
@@ -65,3 +65,6 @@ For the Windows presentation, `./scripts/College-Demo.ps1 -UseWindowsLocation` o
 ## 📚 Project docs
 
 [Phase 0 design and reconciliation](docs/PHASE0_RECONCILIATION.md) · [Phases 1–3 verification](docs/PHASE_1_3_AUDIT.md) · [Fuel Assistant, providers and build profiles](docs/FUEL_ASSISTANT_V3.md) · [Data attribution](THIRD_PARTY_NOTICES.md) · [Contributor guide](AGENTS.md)
+# Android Beta 0.1
+
+See the [Android beta release notes](docs/ANDROID_BETA_0_1.md) for installation, privacy, and provider coverage.

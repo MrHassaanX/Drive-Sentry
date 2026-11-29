@@ -1,6 +1,6 @@
 import type { Station } from '../stations/provider.ts';
 import { stationReferences } from '../stations/identity.ts';
-import { grades, type Grade, type PremiumFilter } from './catalog.ts';
+import { grades, type Grade } from './catalog.ts';
 
 type MappedGrade = Grade | 'octane95' | 'octane97' | 'octane98' | 'octane99' | 'octane100' | 'unspecified' | 'listed-premium';
 type EvidenceSource = {
@@ -95,8 +95,8 @@ function recentProof(source: EvidenceSource, grade: Grade, now: number) {
 }
 
 export function verifiedE0(item: GradeEvidence, now = Date.now()) {
-  if (item.availability !== 'official' || !Object.hasOwn(grades, item.grade)) return false;
-  const grade = item.grade as Grade;
+  if (item.availability !== 'official' || (item.grade !== 'xp100' && item.grade !== 'speed100')) return false;
+  const grade = item.grade;
   return recentProof(item.source, grade, now) &&
     item.composition?.ethanol === 'e0' &&
     (item.composition.scope === 'outlet' || item.composition.scope === 'product') &&
@@ -109,12 +109,4 @@ export function evidenceForStation(station: Station, evidence: readonly GradeEvi
   return [...new Map(matched.map(item => [
     JSON.stringify([item.grade, item.availability, item.source.publisher, item.source.sourceRecordId]), item,
   ])).values()];
-}
-
-export function matchesPremium(filter: PremiumFilter, evidence: readonly GradeEvidence[], now = Date.now()) {
-  if (filter === 'stations') return true;
-  if (filter === 'e0') return evidence.some(item => verifiedE0(item, now));
-  if (filter === 'premium') return evidence.some(item => item.grade !== 'unspecified');
-  if (filter === 'speed-family') return evidence.some(item => item.grade === 'speed' || item.grade === 'speed97' || item.grade === 'speed100');
-  return evidence.some(item => item.grade === filter);
 }

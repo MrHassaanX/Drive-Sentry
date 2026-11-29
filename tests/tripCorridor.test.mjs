@@ -48,7 +48,7 @@ test('bounds route projection at endpoints and handles wrapped longitudes and in
   assert.equal(projectOntoRoute(point(0, 181), short), undefined);
 });
 
-test('reuses outlet identity and filters explicit fuel, brand, proximity and premium evidence', () => {
+test('reuses outlet identity and filters explicit fuel, brand and proximity', () => {
   const shared = { osmRef: 'node/8', brand: 'IndianOil', fuelTags: ['fuel:xp95'] };
   const mapped = corridorStations([
     station('node/8', mandya, shared),
@@ -58,10 +58,9 @@ test('reuses outlet identity and filters explicit fuel, brand, proximity and pre
     station('diesel', hosur, { fuelTags: ['fuel:diesel'] }),
   ], road, 5);
   assert.equal(mapped.length, 4);
-  assert.equal(filterCorridorStations(mapped, { fuel: 'petrol', brand: 'IndianOil', premium: 'premium' }).length, 1);
+  assert.equal(filterCorridorStations(mapped, { fuel: 'petrol', brand: 'IndianOil' }).length, 1);
   assert.deepEqual(filterCorridorStations(mapped, { fuel: 'cng' }).map(item => item.station.id), ['cng']);
   assert.deepEqual(filterCorridorStations(mapped, { fuel: 'diesel' }).map(item => item.station.id), ['diesel']);
-  assert.deepEqual(filterCorridorStations(mapped, { premium: 'e0' }), []);
   assert.deepEqual(filterCorridorStations(mapped.map(item => ({ ...item, proximityKm: 3 })), { maxProximityKm: 1 }), []);
 });
 

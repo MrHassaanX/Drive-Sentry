@@ -1,3 +1,5 @@
+import { PilotHeader, PilotPanel, PilotRow, PilotText, SectionTitle } from '../../components/pilot';
+import { DateField } from '../../components/DateField';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -85,24 +87,21 @@ export function FuelEntryEditor({ entry, associatedVehicle }: { entry?: FuelEntr
   }
 
   return (
-    <Screen>
-      <PageHeading
-        eyebrow={entry ? 'Update record' : 'Fuel log'}
-        title={entry ? 'Edit refill' : 'Record a refill'}
-        subtitle={entry ? `Correct the refill details for ${vehicle.name}.` : `Recording for ${vehicle.name}.`}
-      />
+    <Screen footer={<AppButton label={entry ? 'Save fuel changes' : 'Save refill'} onPress={() => void save()} loading={isSaving} />}>
+      <PilotHeader title={entry ? 'Edit refill' : 'Log fuel'} subtitle={vehicle.name} onBack={() => { if (!isSaving) router.back(); }} />
       {saveError ? <InlineMessage tone="error">{saveError}</InlineMessage> : null}
-      <Card style={{ backgroundColor: colors.surfaceRaised }}>
-        <Text style={[styles.infoTitle, { color: colors.text }]}>How mileage is calculated</Text>
-        <Text style={[styles.help, { color: colors.muted }]}>Mileage is calculated only between consecutive full-tank refills. All partial refills and their quantities in between must be recorded for a useful result.</Text>
-      </Card>
+      {!entry && <PilotPanel style={{ padding: 0 }}>
+        <PilotRow title="Have a receipt?" detail="Scan it to fill in recognized details" icon="receipt"
+          onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel' } })} />
+      </PilotPanel>}
+      <SectionTitle title="Refill details" />
       {entry && entry.recorded_fuel_type !== vehicle.fuel_type
         ? <InlineMessage>{entry.recorded_fuel_type ? `Recorded fuel type: ${entry.recorded_fuel_type.toUpperCase()}.` : 'This older entry has a saved unit but no fuel type on record.'}</InlineMessage>
         : null}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
         <View style={styles.row}>
           <View style={styles.half}>
-            <TextField label="Date (YYYY-MM-DD)" placeholder="2026-11-18" value={form.date} onChangeText={(value) => updateField('date', value)} error={errors.date} autoCapitalize="none" />
+            <DateField label="Date (YYYY-MM-DD)" value={form.date} onChangeText={(value) => updateField('date', value)} error={errors.date} />
           </View>
           <View style={styles.half}>
             <TextField label="Time (24-hour)" placeholder="09:30" value={form.time} onChangeText={(value) => updateField('time', value)} error={errors.time} autoCapitalize="none" />
@@ -133,13 +132,15 @@ export function FuelEntryEditor({ entry, associatedVehicle }: { entry?: FuelEntr
           error={errors.totalPaidRupees}
         />
         <ChoiceField
-          label="Tank filled completely?"
+          label="Tank fill"
           value={form.fillType as 'full' | 'partial'}
           options={[{ value: 'partial', label: 'Partial refill' }, { value: 'full', label: 'Full tank' }]}
           onChange={(value) => updateField('fillType', value)}
         />
-        <AppButton label={entry ? 'Save fuel changes' : 'Save refill'} onPress={() => void save()} loading={isSaving} />
-        <AppButton label="Cancel" onPress={() => router.back()} variant="ghost" disabled={isSaving} />
+        <PilotPanel style={{ backgroundColor: colors.surfaceRaised }}>
+          <PilotText kind="label">A full tank helps calculate mileage</PilotText>
+          <PilotText tone="muted">Choose the actual fill type. Mileage uses two full tanks and all saved refills between them.</PilotText>
+        </PilotPanel>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -149,6 +150,5 @@ const styles = StyleSheet.create({
   form: { gap: 16 },
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
-  infoTitle: { fontSize: 14, fontWeight: '800' },
   help: { fontSize: 13, lineHeight: 20 },
 });

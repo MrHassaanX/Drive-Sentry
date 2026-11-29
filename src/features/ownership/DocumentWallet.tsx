@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Alert, Image, Pressable, Text, View } from 'react-native';
+import { Alert, BackHandler, Image, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import type { DocumentPickerAsset } from 'expo-document-picker';
-import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, PageHeading, Screen, TextField } from '../../components/ui';
+import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Screen, TextField } from '../../components/ui';
+import { DateField } from '../../components/DateField';
+import { PilotAction, PilotHeader, PilotIconButton, PilotPanel, PilotRow, PilotSheet, PilotText, SectionTitle } from '../../components/pilot';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { deleteDocument, documentCategories, listDocuments, saveDocument, type DocumentDraft, type WalletDocument } from './documents';
@@ -22,18 +24,20 @@ const statuses = ['All', 'Expired', 'Expiring soon', 'Valid', 'No expiry'];
 
 export default function DocumentWallet() {
   const db = useSQLiteContext();
-  const { edit, show } = useLocalSearchParams<{ edit?: string; show?: string }>();
+  const { edit, show, vehicle: initialScope } = useLocalSearchParams<{ edit?: string; show?: string; vehicle?: string }>();
   const { vehicles, selectedVehicle } = useSelectedVehicle();
   const { colors } = useAppTheme();
   const [links, setLinks] = useState<ReceiptLink[]>([]);
   const [rows, setRows] = useState<WalletDocument[]>();
-  const [editor, setEditor] = useState<{ draft: DocumentDraft; original?: WalletDocument }>();
+  const [editor, setEditor] = useState<{ draft: DocumentDraft; initial: DocumentDraft; original?: WalletDocument }>();
   const [asset, setAsset] = useState<DocumentPickerAsset>();
   const [preview, setPreview] = useState<string>();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [status, setStatus] = useState('All');
-  const [vehicle, setVehicle] = useState('all');
+  const [vehicle, setVehicle] = useState(initialScope || 'all');
+  const [detail, setDetail] = useState<WalletDocument>();
+  const [optional, setOptional] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,21 +56,43 @@ export default function DocumentWallet() {
       if (!active) return;
       setRows(items); setLinks(linked);
       const selected = edit && items.find(item => String(item.id) === edit);
-      if (selected) setEditor({ draft: selected, original: selected });
+      if (selected) setEditor({ draft: selected, initial: selected, original: selected });
     }).catch(() => { if (active) setError('Could not load the document wallet.'); });
     return () => { active = false; };
   }, [db, edit]));
 
   function begin(document?: WalletDocument) {
+    setDetail(undefined);
+    setOptional(false);
     setAsset(undefined);
     setPreview(undefined);
     setError('');
-    setEditor({ original: document, draft: document ?? blank(selectedVehicle?.id ?? null) });
+    const initial = document ?? blank(vehicle === 'all' ? selectedVehicle?.id ?? null : vehicle === 'owner' ? null : Number(vehicle));
+    setEditor({ original: document, draft: initial, initial });
   }
   function update<K extends keyof DocumentDraft>(key: K, value: DocumentDraft[K]) {
     setEditor(current => current && { ...current, draft: { ...current.draft, [key]: value } });
   }
-  const close = () => { setEditor(undefined); if (edit) router.setParams({ edit: undefined }); };
+  const close = useCallback(() => { setEditor(undefined); if (edit) router.setParams({ edit: undefined }); }, [edit]);
+  const requestClose = useCallback(() => {
+    if (!editor || busy) return;
+    if (!asset && JSON.stringify(editor.draft) === JSON.stringify(editor.initial)) {
+      close();
+      return;
+    }
+    Alert.alert('Discard document changes?', 'Your edits will be lost.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: close },
+    ]);
+  }, [asset, busy, close, editor]);
+  useFocusEffect(useCallback(() => {
+    if (!editor) return;
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      requestClose();
+      return true;
+    });
+    return () => listener.remove();
+  }, [editor, requestClose]));
   async function save() {
     if (!editor || busy) return;
     setBusy(true);
@@ -109,54 +135,79 @@ export default function DocumentWallet() {
     && (item.title + ' ' + item.description + ' ' + item.category).toLowerCase().includes(query.trim().toLowerCase()));
   const draft = editor?.draft;
 
-  return <Screen key={draft ? 'editor' : 'list'}>
-    <Pressable accessibilityRole="button" onPress={() => router.canGoBack() ? router.back() : router.replace('/')}><Text style={{ color: colors.accent }}>‹ Back</Text></Pressable>
-    <PageHeading title="Document Wallet" subtitle="Vehicle and owner documents are stored in this app. Uninstalling can remove them." />
+  const urgent = visible?.filter(item => ['Expired', 'Expiring soon'].includes(expiryStatus(item.expires_on))) ?? [];
+  const link = detail && links.find(item => item.document_id === detail.id);
+  const closeDetail = () => { setDetail(undefined); setPreview(undefined); };
+  const goBack = () => router.canGoBack() ? router.back() : router.replace('/');
+  return <Screen key={draft ? 'editor' : 'list'} footer={draft ?
+    <AppButton label="Save document" loading={busy} onPress={() => void save()} /> :
+    <AppButton label="Add document" onPress={() => begin()} />}>
+    <PilotHeader title={draft ? (editor?.original ? 'Edit or renew document' : 'Add document') : 'Documents'}
+      subtitle={draft ? undefined : 'Vehicle and owner records'} onBack={draft ? requestClose : goBack}
+      action={!draft && <PilotIconButton label="Filter documents" icon="filter" onPress={() => setFiltersOpen(true)} />} />
     {show && <AppButton label="Show all documents" variant="ghost" onPress={() => router.setParams({ show: undefined })} />}
-    {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-    {!!draft ? <Card>
-      <Text style={{ color: colors.text, fontWeight: '800' }}>{editor.original ? 'Edit document' : 'New document'}</Text>
+    {error && !detail && <InlineMessage tone="error">{error}</InlineMessage>}
+    {draft ? <>
+      <SectionTitle title="Document details" />
+      <Card>
       <TextField label="Title" value={draft.title} maxLength={100} onChangeText={v => update('title', v)} />
       <ChoiceField label="Belongs to" value={draft.vehicle_id === null ? 'owner' : String(draft.vehicle_id)} options={owners} onChange={v => update('vehicle_id', v === 'owner' ? null : Number(v))} />
       <ChoiceField label="Category" value={draft.category} options={documentCategories.map(value => ({ value, label: value }))} onChange={v => update('category', v)} />
-      <TextField label="Description (optional)" multiline maxLength={1000} value={draft.description} onChangeText={v => update('description', v)} />
-      <TextField label="Issue date (YYYY-MM-DD, optional)" value={draft.issued_on ?? ''} onChangeText={v => update('issued_on', v.trim() || null)} />
-      <TextField label="Expiry date (YYYY-MM-DD, optional)" value={draft.expires_on ?? ''} onChangeText={v => update('expires_on', v.trim() || null)} />
-      <TextField label="Document number (optional)" secureTextEntry maxLength={100} value={draft.document_number ?? ''} onChangeText={v => update('document_number', v || null)} />
+      <DateField label="Issue date (YYYY-MM-DD, optional)" value={draft.issued_on ?? ''} onChangeText={v => update('issued_on', v.trim() || null)} />
+      <DateField label="Expiry date (YYYY-MM-DD, optional)" value={draft.expires_on ?? ''} onChangeText={v => update('expires_on', v.trim() || null)} />
+      <AppButton label={optional ? 'Hide optional details' : 'Optional details'} variant="secondary" onPress={() => setOptional(value => !value)} />
+      {optional && <>
+        <TextField label="Description (optional)" multiline maxLength={1000} value={draft.description} onChangeText={v => update('description', v)} />
+        <TextField label="Document number (optional)" secureTextEntry maxLength={100} value={draft.document_number ?? ''} onChangeText={v => update('document_number', v || null)} />
+      </>}
       <AppButton label={asset || draft.attachment ? 'Choose replacement attachment' : 'Choose attachment'} variant="secondary" disabled={busy} onPress={() => void pickAttachment().then(file => { if (file) setAsset(file); }).catch(() => setError('Could not open the document picker.'))} />
       {asset || draft.attachment ? <AppButton label={asset ? 'Discard pending attachment' : 'Remove attachment'} variant="ghost" disabled={busy} onPress={() => asset ? setAsset(undefined) : update('attachment', null)} /> : null}
-      <AppButton label="Save document" loading={busy} onPress={() => void save()} />
-      <AppButton label="Cancel" variant="ghost" disabled={busy} onPress={close} />
-    </Card> : <>
-      <AppButton label="Add document" onPress={() => begin()} />
-      <Card>
-        <TextField label="Search documents" value={query} onChangeText={setQuery} />
-        <AppButton label={filtersOpen ? 'Hide filters' : 'Filter documents'} variant="secondary" onPress={() => setFiltersOpen(open => !open)} />
-        {filtersOpen ? <>
-          <ChoiceField label="Scope" value={vehicle} options={[{ value: 'all', label: 'All vehicles and owner' }, ...owners]} onChange={setVehicle} />
-          <ChoiceField label="Status" value={status} options={statuses.map(value => ({ value, label: value }))} onChange={setStatus} />
-          <ChoiceField label="Category" value={category} options={['All', ...documentCategories].map(value => ({ value, label: value }))} onChange={setCategory} />
-        </> : vehicle !== 'all' || status !== 'All' || category !== 'All' ?
-          <AppButton label="Clear filters" variant="ghost" onPress={() => { setVehicle('all'); setStatus('All'); setCategory('All'); }} /> : null}
+
       </Card>
-      {!visible ? <LoadingState label="Loading documents…" /> : visible.length === 0 ? <InlineMessage>No documents match. Add a document or change the filters.</InlineMessage> : visible.map(item => {
-        const state = expiryStatus(item.expires_on);
-        const link = links.find(row => row.document_id === item.id);
-        return <Card key={item.id}>
-          <Text style={{ color: colors.text, fontWeight: '800', fontSize: 18 }}>{item.title}</Text>
-          <Text style={{ color: colors.muted }}>{item.category} · {vehicles.find(v => v.id === item.vehicle_id)?.name ?? 'Owner'}</Text>
-          <Text style={{ color: state === 'Expired' ? colors.danger : colors.accent, fontWeight: '700' }}>{state}{item.expires_on ? ' · ' + item.expires_on : ''}</Text>
-          {item.description ? <Text style={{ color: colors.text }}>{item.description}</Text> : null}
-          {item.attachment ? <AppButton label={item.attachment.endsWith('.pdf') ? 'Open PDF' : 'Preview image'} variant="secondary" onPress={() => void open(item.attachment!)} /> : null}
-          {!!link?.fuel_id && <AppButton label="Open linked fuel record" variant="secondary" onPress={() => router.push({ pathname: '/fuel/[id]/edit', params: { id: String(link.fuel_id), vehicle: String(link.vehicle_id) } })} />}
-          {!!link?.service_id && <AppButton label="Open linked service record" variant="secondary" onPress={() => router.push({ pathname: '/service-intelligence', params: { vehicle: String(link.vehicle_id), review: String(link.service_id), section: 'repairs' } })} />}
-          {preview && preview === item.attachment && <Image source={{ uri: walletFile(preview).uri }} resizeMode="contain" style={{ width: '100%', height: 240 }} />}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            <AppButton label="Edit or renew" variant="ghost" onPress={() => begin(item)} />
-            <AppButton label="Delete document" variant="danger" onPress={() => confirmDelete(item)} />
-          </View>
-        </Card>;
-      })}
+    </> : <>
+      <TextField label="Search documents" placeholder="Find a title or category" value={query} onChangeText={setQuery} />
+      <ChoiceField label="Expiry status" value={status} options={statuses.map(value => ({ value, label: value }))} onChange={setStatus} />
+      {!!urgent.length && <PilotPanel style={{ borderLeftWidth: 3, borderLeftColor: colors.warning, padding: 2 }}>
+        <PilotRow icon="bell" title={urgent.length + (urgent.length === 1 ? ' document needs attention' : ' documents need attention')}
+          detail={urgent[0].title + ' · ' + expiryStatus(urgent[0].expires_on)}
+          onPress={() => { setError(''); setDetail(urgent[0]); }} />
+      </PilotPanel>}
+      <SectionTitle title={owners.find(item => item.value === vehicle)?.label ?? 'Your documents'} />
+      {!visible ? <LoadingState label="Loading documents…" /> : visible.length === 0 ? <PilotPanel>
+        <PilotText kind="label">{rows?.length ? 'No documents match' : 'Your wallet is empty'}</PilotText>
+        <PilotText tone="muted">{rows?.length ? 'Try another search or change the filters.' : 'Add your insurance, registration or another document.'}</PilotText>
+      </PilotPanel> : visible.map(item => <PilotPanel key={item.id} style={{ padding: 0 }}>
+        <PilotRow icon={item.category.toLowerCase().includes('insurance') ? 'shield' : 'document'} title={item.title}
+          detail={[item.category, item.attachment ? (item.attachment.endsWith('.pdf') ? 'PDF' : 'Image') : undefined,
+            expiryStatus(item.expires_on), item.expires_on].filter(Boolean).join(' · ')}
+          onPress={() => { setError(''); setDetail(item); }} />
+      </PilotPanel>)}
+      <PilotText tone="muted" kind="caption">Documents are stored on this device. Uninstalling the app can remove their local copies.</PilotText>
     </>}
+    {filtersOpen && !draft && <PilotSheet title="Document filters" onClose={() => setFiltersOpen(false)}>
+      <ChoiceField label="Vehicle or owner" value={vehicle} options={[{ value: 'all', label: 'All vehicles and owner' }, ...owners]} onChange={setVehicle} />
+      <ChoiceField label="Category" value={category} options={['All', ...documentCategories].map(value => ({ value, label: value }))} onChange={setCategory} />
+      <PilotAction label="Clear filters" secondary onPress={() => { setVehicle('all'); setStatus('All'); setCategory('All'); }} />
+      <PilotAction label="Done" onPress={() => setFiltersOpen(false)} />
+    </PilotSheet>}
+    {detail && !draft && <PilotSheet title={detail.title} onClose={closeDetail}>
+      <PilotText kind="eyebrow" tone="muted">{detail.category}</PilotText>
+      <PilotText kind="label" tone={expiryStatus(detail.expires_on) === 'Expired' ? 'warning' : 'teal'}>
+        {expiryStatus(detail.expires_on)}{detail.expires_on ? ' · ' + detail.expires_on : ''}
+      </PilotText>
+      {error && <InlineMessage tone="error">{error}</InlineMessage>}
+      {!!detail.description && <PilotText>{detail.description}</PilotText>}
+      {detail.attachment && <PilotAction label={detail.attachment.endsWith('.pdf') ? 'Open PDF' : 'Preview attachment'} secondary
+        onPress={() => void open(detail.attachment!)} />}
+      {preview && preview === detail.attachment && <Image source={{ uri: walletFile(preview).uri }} resizeMode="contain" style={{ width: '100%', height: 240 }} />}
+      {!!link?.fuel_id && <PilotAction label="Open linked fuel record" secondary onPress={() => {
+        closeDetail(); router.push({ pathname: '/fuel/[id]/edit', params: { id: String(link.fuel_id), vehicle: String(link.vehicle_id) } });
+      }} />}
+      {!!link?.service_id && <PilotAction label="Open linked service record" secondary onPress={() => {
+        closeDetail(); router.push({ pathname: '/service-intelligence', params: { vehicle: String(link.vehicle_id), review: String(link.service_id), section: 'repairs' } });
+      }} />}
+      <PilotAction label="Edit or renew" onPress={() => begin(detail)} />
+      <View><AppButton label="Delete document" variant="danger" onPress={() => { closeDetail(); confirmDelete(detail); }} /></View>
+    </PilotSheet>}
   </Screen>;
 }

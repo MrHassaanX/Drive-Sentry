@@ -1,13 +1,16 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { pruneStationCache, readStationCache, writeStationCache } from './cache.ts';
 import { createGeoapifyClient, normalizeGeoapify } from './geoapify.ts';
-import { createIndiaFuelPumps, indiaFuelPumpsBrands } from './indiaFuelPumps.ts';
+import { createIndiaFuelPumps, indiaFuelPumpsBrands, type CatalogueCacheState } from './indiaFuelPumps.ts';
 import { createOverpassClient, fetchArea, fresh, nearby, normalize, searchArea, type Point, type Radius, type Station } from './provider.ts';
 
 type Provider = {
   cachePrefix: string;
   normalize: (data: unknown) => Station[];
   currentCache?: (data: unknown) => boolean;
-  fetch: (area: string, radius: Radius, refresh: boolean) => Promise<{ data: unknown; source: string; limited?: boolean; partial?: boolean }>;
+  prepareArea?: (db: SQLiteDatabase, area: string, radius: Radius, refresh: boolean) => Promise<CatalogueCacheState | undefined>;
+  fetch: (area: string, radius: Radius, refresh: boolean, db?: SQLiteDatabase) =>
+    Promise<{ data: unknown; source: string; limited?: boolean; partial?: boolean; catalogue?: CatalogueCacheState }>;
 };
 
 const geoapify: Provider = {
@@ -31,17 +34,26 @@ const indiaFuelPumps = createIndiaFuelPumps(indiaFuelPumpsBrands(true));
 export const getIndiaCatalogueCoverage = () => indiaFuelPumps.coverage();
 export const fetchCorridorOpenMap = (query: string, signal?: AbortSignal) =>
   (process.env.EXPO_PUBLIC_OVERPASS_URL ? fetchArea : fetchAsiaOpenMap).queryOverpass(query, signal);
-export const fetchAcademicCorridorCatalogue = (centres: readonly Point[], signal?: AbortSignal) =>
-  indiaFuelPumps.fetchCorridor(centres, signal);
+export const prepareAcademicCorridor = (db: SQLiteDatabase, centres: readonly Point[], refresh: boolean, signal?: AbortSignal) =>
+  indiaFuelPumps.prepareCorridor(db, centres, refresh, signal);
+export const fetchAcademicCorridorCatalogue = (centres: readonly Point[], signal?: AbortSignal, db?: SQLiteDatabase) =>
+  indiaFuelPumps.fetchCorridor(centres, signal, db);
+export const checkFuelCatalogue = (db: SQLiteDatabase, profile: unknown, refresh = false) =>
+  profile === 'academic-testing' ? indiaFuelPumps.check(db, refresh) : Promise.resolve(undefined);
+
+export function savedCatalogueSync(saved: CatalogueCacheState | undefined, current?: CatalogueCacheState, offline = false) {
+  const sync = current?.revision === saved?.revision ? current?.sync : saved?.sync;
+  return sync && { ...sync, offline: offline || sync.offline };
+}
 
 export async function searchWithProvider(db: SQLiteDatabase, origin: Point, radius: Radius, provider: Provider, refresh = false) {
   const area = searchArea(origin);
   const key = provider.cachePrefix + area + '/' + radius;
-  const row = await db.getFirstAsync<{payload:string; fetched:string}>(
-    'SELECT payload, fetched FROM station_search_cache WHERE area_radius=?', key);
+  const row = await readStationCache(db, key);
   let cached;
   let current = true;
   let partial = false;
+  let savedCatalogue: CatalogueCacheState | undefined;
   if (row) {
     try {
       const payload = JSON.parse(row.payload);
@@ -50,6 +62,7 @@ export async function searchWithProvider(db: SQLiteDatabase, origin: Point, radi
       const data = hasProvider ? payload.data : payload;
       current = provider.currentCache?.(data) ?? true;
       partial = hasProvider && payload.partial === true;
+      savedCatalogue = hasProvider && typeof payload.catalogue?.revision === 'string' ? payload.catalogue : undefined;
       cached = {
         stations: nearby(provider.normalize(data), origin, radius),
         fetched: row.fetched,
@@ -58,33 +71,40 @@ export async function searchWithProvider(db: SQLiteDatabase, origin: Point, radi
       };
     } catch { /* An invalid cache entry can be replaced by a successful search. */ }
   }
-  if (cached && current && !partial && fresh(cached.fetched) && !refresh) return {...cached, status:'Saved results'};
+  let catalogue: CatalogueCacheState | undefined;
   let response;
   try {
-    response = await provider.fetch(area, radius, refresh);
+    catalogue = await provider.prepareArea?.(db, area, radius, refresh);
+    if (cached && catalogue?.sync.offline) {
+      return { ...cached, status: 'Offline or stale cached results · Refresh unavailable',
+        catalogueSync: savedCatalogueSync(savedCatalogue, catalogue, true) ?? catalogue.sync };
+    }
+    const currentCatalogue = catalogue && catalogue.revision === savedCatalogue?.revision;
+    if (cached && current && !partial && (currentCatalogue || (!catalogue && fresh(cached.fetched) && !refresh))) {
+      return { ...cached, status: 'Saved results', catalogueSync: catalogue?.sync };
+    }
+    response = await provider.fetch(area, radius, refresh && !provider.prepareArea, db);
   } catch (error) {
-    if (cached) return {...cached, status:'Offline or stale cached results · Refresh unavailable'};
+    if (cached) return { ...cached, status: 'Offline or stale cached results · Refresh unavailable',
+      catalogueSync: savedCatalogueSync(savedCatalogue, catalogue, true) };
     throw error;
   }
   if (response.partial && cached && !partial) {
-    return { ...cached, status: 'Saved results · Latest provider coverage incomplete' };
+    return { ...cached, status: 'Saved results · Latest provider coverage incomplete',
+      catalogueSync: savedCatalogueSync(savedCatalogue, catalogue, true) };
   }
-  const fetched = new Date().toISOString();
-  await db.runAsync(
-    'INSERT OR REPLACE INTO station_search_cache(area_radius, payload, fetched) VALUES (?, ?, ?)',
-    key, JSON.stringify(response), fetched,
-  );
-  await db.execAsync(`
-    DELETE FROM station_search_cache WHERE area_radius IN (
-      SELECT area_radius FROM station_search_cache ORDER BY fetched DESC LIMIT -1 OFFSET 20
-    )
-  `);
+  const fetched = new Date(Date.now()).toISOString();
+  await writeStationCache(db, key, response, fetched);
+  await pruneStationCache(db);
+  const status = response.catalogue?.sync.offline ? 'Offline saved data'
+    : response.partial ? 'Updated results · Coverage incomplete' : 'Updated results';
   return {
     stations: nearby(provider.normalize(response.data), origin, radius),
     fetched,
     source: response.source,
     limited: response.limited === true,
-    status: 'Updated results',
+    status,
+    catalogueSync: response.catalogue?.sync,
   };
 }
 
@@ -126,7 +146,11 @@ async function searchCombined(db: SQLiteDatabase, origin: Point, radius: Radius,
   ]);
   if (catalogue.status === 'rejected' || !catalogue.value.stations.length) {
     if (mapped.status === 'fulfilled') {
-      if (catalogue.status === 'fulfilled') return mapped.value;
+      if (catalogue.status === 'fulfilled') return {
+        ...mapped.value,
+        catalogueSync: catalogue.value.catalogueSync,
+        status: catalogue.value.catalogueSync?.offline ? mapped.value.status + ' · Outlet observations offline' : mapped.value.status,
+      };
       return { ...mapped.value, status: mapped.value.status + ' · Outlet observations unavailable' };
     }
     if (catalogue.status === 'rejected') throw catalogue.reason;

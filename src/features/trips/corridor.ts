@@ -1,21 +1,24 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { communityEvidence, listingEvidence, matchesPremium } from '../premium/evidence.ts';
+import { pruneStationCache, readStationCache, writeStationCache } from '../stations/cache.ts';
+import type { CatalogueCacheState, CatalogueSync } from '../stations/indiaFuelPumps.ts';
 import { stationBrand } from '../stations/brands.ts';
 import { stationSupportsFuel } from '../stations/fuelAvailability.ts';
 import { resolveOutlets, stationReferences } from '../stations/identity.ts';
 import { distance, fresh, normalize, type Point, type Station } from '../stations/provider.ts';
-import { fetchAcademicCorridorCatalogue, fetchCorridorOpenMap } from '../stations/search.ts';
+import { fetchAcademicCorridorCatalogue, fetchCorridorOpenMap, prepareAcademicCorridor, savedCatalogueSync } from '../stations/search.ts';
 
 export type CorridorRadius = 3 | 5;
 export type CorridorFuel = 'petrol' | 'diesel' | 'cng';
 export type CorridorProjection = { proximityKm: number; alongKm: number };
 export type CorridorStation = CorridorProjection & { station: Station; retrievedAt?: string };
-export type CorridorResult = { candidates: CorridorStation[]; sources: string[]; partial: boolean; messages: string[] };
+export type CorridorResult = {
+  candidates: CorridorStation[]; sources: string[]; partial: boolean; messages: string[]; catalogueSync?: CatalogueSync;
+};
+type SavedCorridor = CorridorResult & { catalogue?: CatalogueCacheState };
 type CorridorFilter = {
   fuel?: CorridorFuel;
   brand?: string;
   maxProximityKm?: number;
-  premium?: 'premium' | 'e0';
 };
 
 const radians = Math.PI / 180;
@@ -197,17 +200,14 @@ export function corridorStations(stations: readonly Station[], geometry: readonl
 }
 
 export function filterCorridorStations(candidates: readonly CorridorStation[], filters: CorridorFilter) {
-  return candidates.filter(({ station, proximityKm, retrievedAt }) => {
+  return candidates.filter(({ station, proximityKm }) => {
     if (filters.brand && stationBrand(station) !== filters.brand) return false;
     if (filters.maxProximityKm !== undefined && proximityKm > filters.maxProximityKm) return false;
     if (filters.fuel === 'cng' && !stationReferences(station).some(reference =>
       reference.fuelTags?.some(tag => /^fuel:(cng|compressed_natural_gas)$/i.test(tag)))) return false;
     if (filters.fuel === 'petrol' && !stationSupportsFuel(station, 'Petrol')) return false;
     if (filters.fuel === 'diesel' && !stationSupportsFuel(station, 'Diesel')) return false;
-    return !filters.premium || matchesPremium(filters.premium, [
-      ...communityEvidence(station, retrievedAt ?? ''),
-      ...listingEvidence(station),
-    ]);
+    return true;
   });
 }
 
@@ -246,46 +246,70 @@ function cacheId(geometry: readonly Point[], radius: CorridorRadius, academic: b
 }
 
 async function readSaved(db: SQLiteDatabase, key: string) {
-  const row = await db.getFirstAsync<{ payload: string; fetched: string }>(
-    'SELECT payload, fetched FROM station_search_cache WHERE area_radius = ?', key);
+  const row = await readStationCache(db, key);
   if (!row) return;
   try {
-    const saved = JSON.parse(row.payload) as CorridorResult;
+    const saved = JSON.parse(row.payload) as SavedCorridor;
     if (Array.isArray(saved?.candidates) && Array.isArray(saved.sources) && Array.isArray(saved.messages) &&
         typeof saved.partial === 'boolean') return { result: saved, fetched: row.fetched };
   } catch { /* A corrupt cache row can be refreshed. */ }
 }
 
 export async function searchTripCorridor(db: SQLiteDatabase, geometry: readonly Point[], radiusKm: CorridorRadius,
-  profile: unknown, signal?: AbortSignal): Promise<CorridorResult> {
+  profile: unknown, signal?: AbortSignal, refresh = false): Promise<CorridorResult> {
   const request = buildCorridorRequest(geometry, radiusKm);
   const academic = profile === 'academic-testing';
   const key = cacheId(geometry, radiusKm, academic);
   const saved = await readSaved(db, key);
   if (signal?.aborted) throw Error('Station search cancelled.');
-  if (saved && (saved.result.partial ? Date.now() - Date.parse(saved.fetched) < 60000 : fresh(saved.fetched))) {
-    return { ...saved.result, messages: [...saved.result.messages, 'Previously retrieved station results.'] };
+  let catalogue: CatalogueCacheState | undefined;
+  let catalogueUnavailable = false;
+  if (academic) {
+    try { catalogue = await prepareAcademicCorridor(db, request.centres, refresh, signal); }
+    catch (error) {
+      if (signal?.aborted) throw error;
+      catalogueUnavailable = true;
+    }
+  }
+  if (saved && (catalogueUnavailable || catalogue?.sync.offline)) {
+    return {
+      ...saved.result,
+      messages: [...saved.result.messages, 'Showing saved stations. A fresh search was unavailable.'],
+      catalogueSync: savedCatalogueSync(saved.result.catalogue, catalogue, true) ?? catalogue?.sync,
+    };
+  }
+  const matchingRevision = !academic ? !refresh : catalogue?.revision === saved?.result.catalogue?.revision;
+  if (saved && matchingRevision && (saved.result.partial ? Date.now() - Date.parse(saved.fetched) < 60_000 : fresh(saved.fetched))) {
+    return {
+      ...saved.result, messages: [...saved.result.messages, 'Previously retrieved station results.'],
+      catalogueSync: catalogue?.sync,
+    };
   }
   const lookups = [];
   if (request.query) {
     lookups.push(fetchCorridorOpenMap(request.query, signal).then(result => {
       const data = normalize(result.data);
-      return { ...result, data, partial: data.length >= maxMappedStations };
+      return { ...result, data, partial: data.length >= maxMappedStations, catalogue: undefined };
     }));
   }
-  if (academic) lookups.push(fetchAcademicCorridorCatalogue(request.centres, signal));
+  if (academic && !catalogueUnavailable) lookups.push(fetchAcademicCorridorCatalogue(request.centres, signal, db));
   const results = await Promise.allSettled(lookups);
   if (signal?.aborted) throw Error('Station search cancelled.');
-  const fetched = new Date().toISOString();
+  const fetched = new Date(Date.now()).toISOString();
   const found = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
   const messages = request.partial ? ['Coverage is limited to sampled sections of this road route.'] : [];
-  if (!found.length) {
-    if (saved) return { ...saved.result, partial: true, messages: [...saved.result.messages, 'Showing saved stations. A fresh search was unavailable.'] };
+  const updatedCatalogue = found.find(feed => feed.catalogue)?.catalogue;
+  if (!found.length || (saved?.result.catalogue && !updatedCatalogue)) {
+    if (saved) return {
+      ...saved.result, partial: true, messages: [...saved.result.messages, 'Showing saved stations. A fresh search was unavailable.'],
+      catalogueSync: savedCatalogueSync(saved.result.catalogue, catalogue, true),
+    };
     return { candidates: [], sources: [], partial: true, messages: [
       ...messages, 'Station coverage is currently unavailable. The road route can still be used.',
     ] };
   }
-  if (found.length < results.length) messages.push('Some station sources were unavailable.');
+  if (found.length < results.length || catalogueUnavailable) messages.push('Some station sources were unavailable.');
+  if (updatedCatalogue?.sync.offline) messages.push('Showing saved outlet observations.');
   if (found.some(result => result.partial)) messages.push('A station source returned limited coverage.');
   const matching = corridorStations(found.flatMap(result => result.data), geometry, radiusKm);
   if (matching.length > maxResultStations) messages.push('Showing a limited station selection distributed along the route.');
@@ -294,16 +318,15 @@ export async function searchTripCorridor(db: SQLiteDatabase, geometry: readonly 
     : matching).map(candidate => ({ ...candidate, retrievedAt: candidate.retrievedAt ?? fetched }));
   const result = {
     candidates, sources: found.map(feed => feed.source),
-    partial: request.partial || found.length < results.length || found.some(feed => feed.partial) || matching.length > maxResultStations,
+    partial: request.partial || found.length < results.length || catalogueUnavailable || found.some(feed => feed.partial) || matching.length > maxResultStations,
     messages,
+    catalogue: updatedCatalogue,
+    catalogueSync: updatedCatalogue?.sync,
   };
   // Keep route lookups in the existing Fuel Map cache and share its retention bound.
   if (!saved || !result.partial || saved.result.partial || !fresh(saved.fetched)) {
-    await db.runAsync('INSERT OR REPLACE INTO station_search_cache(area_radius, payload, fetched) VALUES (?, ?, ?)', key,
-      JSON.stringify(result), fetched);
-    await db.execAsync(`DELETE FROM station_search_cache WHERE area_radius IN (
-      SELECT area_radius FROM station_search_cache ORDER BY fetched DESC LIMIT -1 OFFSET 20
-    )`);
+    await writeStationCache(db, key, result, fetched);
+    await pruneStationCache(db);
   }
   return result;
 }

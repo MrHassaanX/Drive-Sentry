@@ -1,154 +1,176 @@
-import { Link, router } from 'expo-router';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
 
-import { AppButton, Card, InlineMessage, LoadingState, Metric, PageHeading, Screen } from '../../components/ui';
-import { AppIcon } from '../../components/AppIcon';
-import { FuelAssistant } from '../../components/FuelAssistant';
+import { useCallback, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { VehicleHero } from '../../components/VehicleHero';
+import { AnimatedValue, Reveal } from '../../components/motion';
+import { listDocuments, type WalletDocument } from '../../features/ownership/documents';
+import { expiryStatus } from '../../features/ownership/dates';
+import { type AppIconName } from '../../components/AppIcon';
+import { PilotAction, PilotHeader, PilotIconButton, PilotPanel, PilotRow, PilotScreen, PilotSheet, PilotText, PilotTile, SectionTitle, pilotSpace } from '../../components/pilot';
+import { InlineMessage, LoadingState } from '../../components/ui';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { useFuelEntries } from '../../features/fuel/useFuelEntries';
-import { formatRupees } from '../../features/fuel/formatters';
+import { formatFuelDate, formatRupees } from '../../features/fuel/formatters';
 import { getMaintenanceOverview } from '../../features/maintenance/calculations';
-import { getLatestFuelReading } from '../../features/fuel/calculations';
 import { useMaintenance } from '../../features/maintenance/useMaintenance';
 import { IntelligenceSummary } from '../../features/intelligence/IntelligenceSummary';
 import { OwnershipSummary } from '../../features/ownership/OwnershipSummary';
 
 export default function HomeScreen() {
+  return <HomeDashboard />;
+}
+
+function HomeDashboard() {
   const { colors } = useAppTheme();
-  const linkStyle = { ...styles.link, color: colors.accent };
-  const { vehicles, selectedVehicle, isLoading, error, selectVehicle, clearError } = useSelectedVehicle();
-  const { insights: fuelInsights, isLoading: fuelIsLoading, error: fuelError } = useFuelEntries();
-  const { schedules, fuelEntries: maintenanceFuelEntries, isLoading: maintenanceIsLoading, error: maintenanceError } = useMaintenance();
-  const latestFuelReading = getLatestFuelReading(fuelInsights.entries);
-  const maintenanceStatuses = selectedVehicle
-    ? getMaintenanceOverview(selectedVehicle.current_odometer_km, maintenanceFuelEntries, schedules).statuses : [];
-  const overdueCount = maintenanceStatuses.filter(({ state }) => state === 'overdue').length;
-  const dueNowCount = maintenanceStatuses.filter(({ state }) => state === 'due-now').length;
-  const dueSoonCount = maintenanceStatuses.filter(({ state }) => state === 'due-soon').length;
-  const needsBaseline = maintenanceStatuses.some(({ state }) => state === 'needs-baseline');
-  const maintenanceSummary = maintenanceError ?? (maintenanceIsLoading
-    ? 'Loading maintenance information…'
-    : overdueCount > 0
-      ? `${overdueCount} overdue service${overdueCount === 1 ? '' : 's'} need attention.`
-      : dueNowCount > 0
-        ? `${dueNowCount} scheduled service${dueNowCount === 1 ? '' : 's'} reached its due threshold.`
-        : dueSoonCount > 0
-          ? `Scheduled services due soon: ${dueSoonCount}.`
-          : needsBaseline
-            ? 'Review schedules that need a baseline.'
-            : maintenanceStatuses.length ? 'No services due soon.' : 'No active service schedules yet.');
-  const fuelStatus = fuelError ?? (fuelIsLoading
-    ? 'Loading saved fuel records…'
-    : selectedVehicle?.fuel_type === 'electric' && fuelInsights.entries.length === 0
-    ? 'Charging records are not available yet.'
-    : fuelInsights.entries.length === 0
-      ? 'No refuelling records yet.'
-      : `${formatRupees(fuelInsights.monthSpendPaise)} spent this month${fuelInsights.latestMileage ? ` · ${fuelInsights.latestMileage.efficiencyKmPerUnit.toFixed(1)} km/${fuelInsights.latestMileage.quantityUnit === 'kg' ? 'kg' : 'L'} latest recorded` : ''}.`);
+  const db = useSQLiteContext();
+  const { vehicles, selectedVehicle: vehicle, isLoading, error, selectVehicle, refresh } = useSelectedVehicle();
+  const { insights, isLoading: loadingFuel, error: fuelError } = useFuelEntries();
+  const { records, schedules, fuelEntries, isLoading: loadingService, error: serviceError } = useMaintenance();
+  const [sheet, setSheet] = useState<'vehicles' | 'reminders'>();
+  const [switching, setSwitching] = useState(false);
+  const [attentionDocument, setAttentionDocument] = useState<WalletDocument>();
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    void listDocuments(db).then(items => {
+      const itemsInScope = items.filter(item => item.vehicle_id === null || item.vehicle_id === vehicle?.id);
+      const urgent = itemsInScope.find(item => expiryStatus(item.expires_on) === 'Expired') ??
+        itemsInScope.find(item => expiryStatus(item.expires_on) === 'Expiring soon');
+      if (active) setAttentionDocument(urgent);
+    }).catch(() => { if (active) setAttentionDocument(undefined); });
+    return () => { active = false; };
+  }, [db, vehicle?.id]));
+  const close = () => setSheet(undefined);
+  useFocusEffect(useCallback(() => () => setSheet(undefined), []));
 
-  return (
-    <Screen>
-      <View style={styles.brandRow}>
-        <View style={[styles.brandMark, { backgroundColor: colors.accent }]}><AppIcon name="shield" color={colors.accentText} size={24} /></View>
-        <View><Text style={[styles.brandName, { color: colors.text }]}>DriveSentry</Text></View>
+  const statuses = vehicle ? getMaintenanceOverview(vehicle.current_odometer_km, fuelEntries, schedules).statuses : [];
+  const attention = statuses.filter(({ state }) => state === 'overdue' || state === 'due-now').length;
+  const dueSoon = statuses.filter(({ state }) => state === 'due-soon').length;
+  const serviceHint = serviceError || (loadingService ? 'Checking service schedules…' : attention
+    ? attention + (attention === 1 ? ' service needs attention' : ' services need attention')
+    : dueSoon ? dueSoon + (dueSoon === 1 ? ' service due soon' : ' services due soon')
+      : statuses.some(item => item.state === 'needs-baseline') ? 'Some schedules need a starting reading'
+        : statuses.length ? 'No service due soon' : 'Schedules and service history');
+  const mileage = insights.latestMileage;
+  const fuelHint = fuelError || (loadingFuel ? 'Loading saved refills…' : insights.entries.length
+    ? formatRupees(insights.monthSpendPaise) + ' this month' + (mileage
+      ? ' · ' + mileage.efficiencyKmPerUnit.toFixed(1) + ' km/' + (mileage.quantityUnit === 'kg' ? 'kg' : 'L') : '')
+    : 'No refills recorded');
+  const service = () => router.navigate('/(tabs)/maintenance');
+  const actions: { label: string; icon: AppIconName; run: () => void }[] = [
+    { label: 'Log fuel', icon: 'fuel', run: () => {
+      if (!vehicle) router.push('/vehicles/new');
+      else if (vehicle.fuel_type === 'electric') router.navigate('/(tabs)/fuel');
+      else router.push('/fuel/new');
+    } },
+    { label: 'Scan receipt', icon: 'receipt', run: () => router.push({ pathname: '/receipt', params: { kind: 'fuel' } }) },
+    { label: 'Plan trip', icon: 'route', run: () => router.push('/trip-planner') },
+    { label: 'Find fuel', icon: 'pin', run: () => router.push('/fuel/nearby') },
+  ];
+  const separator = <View style={[styles.separator, { backgroundColor: colors.border }]} />;
+
+  return <PilotScreen tab>
+    <PilotHeader title="DriveSentry" subtitle="Your vehicle, your journey" action={<PilotIconButton label="Reminders" icon="bell" onPress={() => setSheet('reminders')} />} />
+    {error && <><InlineMessage tone="error">{error}</InlineMessage><PilotAction label="Try again" secondary onPress={() => void refresh()} /></>}
+    {vehicle ? <VehicleHero vehicle={vehicle}
+      onSwitch={() => setSheet('vehicles')}
+      onDetails={() => router.push({ pathname: '/vehicles/[id]', params: { id: String(vehicle.id) } })} /> : isLoading ? <LoadingState label="Opening your garage…" /> : !error &&
+      <PilotPanel>
+        <PilotText kind="section" header>Add your first vehicle</PilotText>
+        <PilotText tone="muted">Keep your refills, service history and documents together.</PilotText>
+        <PilotAction label="Add a vehicle" icon="plus" onPress={() => router.push('/vehicles/new')} />
+      </PilotPanel>}
+
+    <View style={styles.group}>
+      <SectionTitle title="Quick actions" />
+      <View style={styles.actions}>
+        {actions.map(({ label, icon, run }) => <PilotTile key={label} label={label} icon={icon} onPress={run} />)}
       </View>
-      <PageHeading title="Your garage" />
+    </View>
 
-      {error ? <InlineMessage tone="error">{error} <Text onPress={() => { clearError(); }} style={{ fontWeight: '800' }}>Dismiss</Text></InlineMessage> : null}
+    <View style={styles.group}>
+      <SectionTitle title="Coming up" action="Reminders" onPress={() => setSheet('reminders')} />
+      <PilotPanel style={styles.list}>
+        {attentionDocument && (attentionDocument.vehicle_id === null || attentionDocument.vehicle_id === vehicle?.id) ? <PilotRow icon="document" title={attentionDocument.title}
+          detail={expiryStatus(attentionDocument.expires_on) + (attentionDocument.expires_on ? ' · ' + attentionDocument.expires_on : '')}
+          onPress={() => router.push({ pathname: '/documents', params: { edit: String(attentionDocument.id) } })} /> :
+          <PilotRow icon="calendar" title={attention || dueSoon ? 'Service reminders' : 'Service schedule'} detail={serviceHint} onPress={service} />}
+      </PilotPanel>
+    </View>
 
-      {selectedVehicle ? (
-        <>
-          <Card style={[styles.vehicleHero, { backgroundColor: colors.surfaceRaised }]}>
-            <View style={styles.heroTop}>
-              <View style={[styles.vehicleIcon, { backgroundColor: colors.accentSoft }]}><AppIcon name={selectedVehicle.vehicle_type === "car" ? "vehicle" : "bike"} color={colors.accent} size={25} /></View>
-              <View style={styles.heroTitle}>
-                <Text style={[styles.kicker, { color: colors.accent }]}>SELECTED VEHICLE</Text>
-                <Text style={[styles.vehicleName, { color: colors.text }]}>{selectedVehicle.name}</Text>
-                <Text style={[styles.vehicleMeta, { color: colors.muted }]}>{selectedVehicle.manufacturer} {selectedVehicle.model}</Text>
-              </View>
-            </View>
-            <View style={[styles.rule, { backgroundColor: colors.border }]} />
-            <View style={styles.metricRow}>
-              <Metric label="PROFILE ODOMETER" value={selectedVehicle.current_odometer_km.toLocaleString('en-IN')} suffix="km" />
-              <Metric label="FUEL TYPE" value={selectedVehicle.fuel_type.toUpperCase()} />
-            </View>
-            {latestFuelReading ? <Text style={[styles.body, { color: colors.muted }]}>Latest fuel reading: {latestFuelReading.odometer_km.toLocaleString('en-IN')} km</Text> : null}
-            <AppButton label="View vehicle details" onPress={() => router.push(`/vehicles/${selectedVehicle.id}`)} variant="secondary" />
-          </Card>
-
-          {vehicles.length > 1 ? (
-            <Card>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>Switch vehicle</Text>
-              <View style={styles.switchList}>
-                {vehicles.filter((vehicle) => vehicle.id !== selectedVehicle.id).map((vehicle) => (
-                  <Pressable key={vehicle.id} accessibilityRole="button" accessibilityLabel={`Select ${vehicle.name}`} onPress={() => void selectVehicle(vehicle.id)}>
-                    <Text style={[styles.switchItem, { color: colors.accent }]}>{vehicle.name} · {vehicle.manufacturer} {vehicle.model}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </Card>
-          ) : null}
-        </>
-      ) : isLoading ? <LoadingState /> : (
-        <Card style={styles.emptyCard}>
-          <AppIcon name="vehicle" color={colors.accent} size={26} />
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Start with your first vehicle</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>Add a car or motorcycle to track fuel and service records.</Text>
-          <AppButton label="Add your first vehicle" onPress={() => router.push('/vehicles/new')} />
-        </Card>
-      )}
-
-      <FuelAssistant compact />
-      <AppButton label="Plan a trip" variant="secondary" onPress={() => router.push('/trip-planner')} />
-      <OwnershipSummary vehicleId={selectedVehicle?.id} />
-      <IntelligenceSummary vehicleId={selectedVehicle?.id} />
-
-      {selectedVehicle && <>
-
-      <View style={styles.sectionHeader}>
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Insights</Text>
+    {vehicle && <View style={styles.group}>
+      <SectionTitle title="Fuel snapshot" action="Fuel log" onPress={() => router.navigate('/(tabs)/fuel')} />
+      <View style={styles.actions}>
+        <PilotPanel style={styles.stat}>
+          <PilotText kind="eyebrow" tone="muted">Spent this month</PilotText>
+          {insights.entries.length ? <AnimatedValue value={insights.monthSpendPaise} format={formatRupees}
+            style={{ color: colors.text, fontSize: 24, fontWeight: '800' }} /> : <PilotText kind="label">No refills recorded</PilotText>}
+        </PilotPanel>
+        <PilotPanel style={styles.stat}>
+          <PilotText kind="eyebrow" tone="muted">Latest mileage</PilotText>
+          <PilotText kind="label">{mileage ? mileage.efficiencyKmPerUnit.toFixed(1) + ' km/' + (mileage.quantityUnit === 'kg' ? 'kg' : 'L') : 'Awaiting a full-tank interval'}</PilotText>
+        </PilotPanel>
       </View>
-      <View style={styles.insightRow}>
-        <Card style={styles.insightCard}>
-          <AppIcon name="price" color={colors.accent} />
-          <Text style={[styles.insightTitle, { color: colors.text }]}>Fuel spending</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>{fuelStatus}</Text>
-        </Card>
-        <Card style={styles.insightCard}>
-          <AppIcon name="service" color={colors.accent} />
-          <Text style={[styles.insightTitle, { color: colors.text }]}>Maintenance</Text>
-          <Text style={[styles.body, { color: colors.muted }]}>{maintenanceSummary}</Text>
-        </Card>
-      </View>
-      </>}
-      {selectedVehicle ? <Link href="/(tabs)/fuel" style={linkStyle}>View fuel log →</Link> : null}
-      {selectedVehicle ? <Link href="/(tabs)/maintenance" style={linkStyle}>{overdueCount > 0 ? 'Review overdue maintenance →' : 'View maintenance →'}</Link> : null}
-      {vehicles.length > 0 ? <Link href="/(tabs)/vehicles" style={linkStyle}>Manage all vehicles →</Link> : null}
-    </Screen>
-  );
+      {(insights.entries.length > 0 || records.length > 0) && <Reveal>
+        <SectionTitle title="Recent activity" />
+        <PilotPanel style={styles.list}>
+          {insights.entries[0] && <PilotRow icon="fuel" title="Latest refill" detail={formatFuelDate(insights.entries[0].refuelled_at)}
+            onPress={() => router.navigate('/(tabs)/fuel')} />}
+          {records[0] && <PilotRow icon="service" title={records[0].category} detail={records[0].service_date} onPress={service} />}
+        </PilotPanel>
+      </Reveal>}
+    </View>}
+
+    <View style={styles.group}>
+      <PilotText kind="section" header>Vehicle essentials</PilotText>
+      <PilotPanel style={styles.list}>
+        <PilotRow icon="document" title="Documents" detail="Insurance, registration and PUC" onPress={() => router.push('/documents')} />
+        {separator}
+        <PilotRow icon="service" title="Service" detail={serviceHint} onPress={service} />
+        {vehicle && <>
+          {separator}
+          <PilotRow icon="chart" title="Ownership costs" detail="Expenses and reports"
+            onPress={() => router.push({ pathname: '/ownership', params: { vehicle: String(vehicle.id) } })} />
+        </>}
+      </PilotPanel>
+    </View>
+
+    <View style={styles.group}>
+      <PilotText kind="section" header>Fuel insights</PilotText>
+      <PilotPanel style={styles.list}>
+        {vehicle && <>
+          <PilotRow icon="fuel" title="Fuel log" detail={fuelHint} onPress={() => router.navigate('/(tabs)/fuel')} />
+          {separator}
+        </>}
+        <PilotRow icon="price" title="Fuel prices" detail="Outlet observations and city references" onPress={() => router.push('/fuel/prices')} />
+      </PilotPanel>
+    </View>
+
+    {sheet === 'vehicles' && <PilotSheet title="Choose active vehicle" onClose={close}>
+      {vehicles.map(item => <PilotRow key={item.id} icon={item.vehicle_type === 'motorcycle' ? 'bike' : 'vehicle'}
+        title={item.name} detail={item.manufacturer + ' ' + item.model} checked={item.id === vehicle?.id}
+        onPress={() => {
+          if (switching) return;
+          setSwitching(true);
+          void selectVehicle(item.id).finally(() => { setSwitching(false); close(); });
+        }} />)}
+      <PilotAction label="Manage garage" secondary onPress={() => { close(); router.navigate('/(tabs)/vehicles'); }} />
+    </PilotSheet>}
+    {sheet === 'reminders' && <PilotSheet title="Reminders" onClose={close}>
+      {vehicle && <PilotRow icon="service" title="Service reminders" detail={serviceHint} onPress={() => { close(); service(); }} />}
+      <OwnershipSummary vehicleId={vehicle?.id} />
+      <IntelligenceSummary vehicleId={vehicle?.id} />
+      <PilotAction label="Reminder settings" secondary onPress={() => { close(); router.push('/settings'); }} />
+    </PilotSheet>}
+  </PilotScreen>;
 }
 
 const styles = StyleSheet.create({
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 4 },
-  brandMark: { height: 38, width: 38, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  brandName: { fontSize: 16, fontWeight: '800', letterSpacing: 0.2 },
-  vehicleHero: { gap: 12 },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  vehicleIcon: { width: 56, height: 56, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  heroTitle: { flex: 1, gap: 3 },
-  kicker: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
-  vehicleName: { fontSize: 21, fontWeight: '800' },
-  vehicleMeta: { fontSize: 13 },
-  rule: { height: 1 },
-  metricRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: -8 },
-  sectionTitle: { fontSize: 17, fontWeight: '800' },
-  insightRow: { flexDirection: 'row', gap: 10 },
-  insightCard: { flex: 1, minHeight: 155, padding: 14, gap: 8 },
-  insightTitle: { fontSize: 14, fontWeight: '800' },
-  body: { fontSize: 13, lineHeight: 19 },
-  emptyCard: { padding: 20 },
-  switchList: { gap: 12 },
-  switchItem: { fontSize: 14, fontWeight: '700', paddingVertical: 6 },
-  link: { fontSize: 14, fontWeight: '800', alignSelf: 'flex-start' },
+  group: { gap: pilotSpace.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: pilotSpace.sm },
+  stat: { flex: 1, minWidth: 130 },
+  list: { padding: 0, gap: 0, overflow: 'hidden' },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: 62, marginRight: pilotSpace.md },
 });

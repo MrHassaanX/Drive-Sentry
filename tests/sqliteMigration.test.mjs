@@ -286,7 +286,12 @@ test('v8 to v9 preserves fuel and maintenance records and accepts an offline sav
       assert.deepEqual(plan.route, original.route);
       assert.deepEqual(plan.baseRoute, original.baseRoute);
       assert.deepEqual(plan.assumptions, original.assumptions);
-      assert.equal((await listTrips(fromDisk, id))[0].distanceMetres, original.route.distanceMetres);
+      const [saved] = await listTrips(fromDisk, id);
+      assert.equal(saved.distanceMetres, original.route.distanceMetres);
+      assert.equal(saved.origin, original.waypoints[0].label);
+      assert.equal(saved.destination, original.waypoints.at(-1).label);
+      assert.equal(saved.unitPricePaise, original.assumptions.pricePaisePerUnit);
+      assert.equal(saved.mileage, original.assumptions.efficiency);
     } finally { reopened.close(); }
   } finally { database.close(); }
 });

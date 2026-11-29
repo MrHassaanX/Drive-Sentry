@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, StyleSheet, View, Text } from 'react-native';
+import { Linking, StyleSheet, View, Text, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import leaflet from 'leaflet/dist/leaflet.js';
 import markercluster from 'leaflet.markercluster/dist/leaflet.markercluster.js';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { AppButton } from '../../components/ui';
+import { PilotIconButton } from '../../components/pilot';
 import { validLocation } from '../stations/deviceLocation';
 import { leafletDocument, MAP_ORIGIN } from '../stations/leafletDocument';
 import type { TripMapProps } from './tripMapTypes';
@@ -14,8 +15,9 @@ function safeJSON(value: unknown) {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-export default function TripMap({ geometry, waypoints, stations, selectedId, onSelect, onPick }: TripMapProps) {
+export default function TripMap({ geometry, waypoints, stations, selectedId, onSelect, onPick, compact = false }: TripMapProps) {
   const { colors, dark } = useAppTheme();
+  const { height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const source = useMemo(() => ({ html: leafletDocument(leaflet, dark, markercluster, reduced, 'trip'), baseUrl: MAP_ORIGIN }), [dark, reduced]);
   const [ready, setReady] = useState<typeof source>();
@@ -48,7 +50,8 @@ export default function TripMap({ geometry, waypoints, stations, selectedId, onS
   }
 
   return <View style={styles.wrap}>
-    <View style={[styles.frame, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
+    <View style={[styles.frame, { backgroundColor: colors.surfaceRaised, borderColor: colors.border }, compact &&
+      { height: Math.min(360, Math.max(246, height * 0.4)) }]}>
       <WebView<unknown> key={String(dark) + String(reduced)} ref={map} style={styles.map} source={source}
         originWhitelist={['https://github.com', 'about:blank']} onShouldStartLoadWithRequest={request =>
           request.url === MAP_ORIGIN || request.url === MAP_ORIGIN + '/' || request.url === 'about:blank'}
@@ -56,14 +59,20 @@ export default function TripMap({ geometry, waypoints, stations, selectedId, onS
         cacheEnabled cacheMode="LOAD_DEFAULT" nestedScrollEnabled
         mixedContentMode="never" allowFileAccess={false} setSupportMultipleWindows={false}
         onMessage={event => receive(event.nativeEvent.data)} onError={() => setMissing(true)} />
+      {compact && <View style={styles.floatingControls}>
+        <PilotIconButton label="Fit entire route" icon="fit" disabled={!enabled}
+          onPress={() => map.current?.injectJavaScript('window.fitTrip(); true;')} />
+        {!!waypoints.length && <PilotIconButton label="Recenter on start" icon="locate" disabled={!enabled}
+          onPress={() => map.current?.injectJavaScript('window.centerTrip(); true;')} />}
+      </View>}
     </View>
     {missing && <Text style={{ color: colors.muted }}>Basemap tiles unavailable. Route details and the stop list are still available.</Text>}
-    <View style={styles.controls}>
+    {!compact && <View style={styles.controls}>
       <AppButton label={geometry.length ? 'Fit entire route' : 'Fit map'} disabled={!enabled} variant="secondary"
         onPress={() => map.current?.injectJavaScript('window.fitTrip(); true;')} />
       {!!waypoints.length && <AppButton label="Recenter on start" disabled={!enabled} variant="ghost"
         onPress={() => map.current?.injectJavaScript('window.centerTrip(); true;')} />}
-    </View>
+    </View>}
   </View>;
 }
 const styles = StyleSheet.create({
@@ -71,4 +80,5 @@ const styles = StyleSheet.create({
   frame: { height: 392, borderWidth: 1, borderRadius: 15, overflow: 'hidden' },
   map: { flex: 1 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  floatingControls: { position: 'absolute', bottom: 28, left: 10, flexDirection: 'row', gap: 6 },
 });

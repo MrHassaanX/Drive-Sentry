@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import { Keyboard, Linking, Modal, Platform, Text } from 'react-native';
-import { AppButton, Card, InlineMessage, PageHeading, Screen, TextField } from '../../components/ui';
+import { AppButton, Card, InlineMessage, Screen, TextField } from '../../components/ui';
+import { PilotHeader, PilotRow, SectionTitle } from '../../components/pilot';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { createAcademicAddressSearch, searchAddress, type SearchPlace } from './geocoding';
 import { indiaCities, indiaCityPlace } from './indiaCities';
@@ -13,9 +14,10 @@ const useAcademicGeocoder = !hasGeoapify && !!academicEndpoint && Platform.OS !=
   Constants.expoConfig?.extra?.buildProfile === 'academic-testing';
 const lookup = useAcademicGeocoder ? createAcademicAddressSearch(academicEndpoint!) : searchAddress;
 
-export default function AddressSearch({ onSelect, onClose }: {
+export default function AddressSearch({ onSelect, onClose, animationType = 'slide' }: {
   onSelect: (place: SearchPlace) => void;
   onClose: () => void;
+  animationType?: 'none' | 'slide';
 }) {
   const { colors } = useAppTheme();
   const [query, setQuery] = useState('');
@@ -54,10 +56,9 @@ export default function AddressSearch({ onSelect, onClose }: {
   }
 
   return (
-    <Modal animationType="slide" onRequestClose={onClose}>
+    <Modal animationType={animationType} onRequestClose={onClose}>
       <Screen>
-        <AppButton label="Close address search" variant="ghost" onPress={onClose} />
-        <PageHeading title="Find a place in India" />
+        <PilotHeader title="Find a place" subtitle="Search India by place, address or PIN" onBack={onClose} />
         <Card>
           <TextField label="City or address in India" value={query} maxLength={160} editable={!busy}
             onChangeText={value => { setQuery(value); setPlaces([]); setMessage(''); }}
@@ -69,10 +70,10 @@ export default function AddressSearch({ onSelect, onClose }: {
             style={{ color: colors.accent }}>Offline place data © GeoNames · CC BY 4.0</Text>
           {!!message && <InlineMessage>{message}</InlineMessage>}
         </Card>
-        {places.map(place => <AppButton key={place.id} label={place.label} variant="secondary" onPress={() => onSelect(place)} />)}
+        {places.map(place => <PilotRow key={place.id} title={place.label} icon="pin" onPress={() => onSelect(place)} />)}
         {!places.length && !!cities.length && <>
-          <PageHeading title="Plan a stop in India" subtitle="Choose a city centre to search nearby. You can also move the map to any stop along your trip." />
-          {cities.map(city => <AppButton key={city.id} label={city.label} variant="secondary" onPress={() => {
+          <SectionTitle title="Popular cities" />
+          {cities.map(city => <PilotRow key={city.id} title={city.label} icon="pin" onPress={() => {
             const place = indiaCityPlace(city.id);
             if (place) onSelect(place);
           }} />)}

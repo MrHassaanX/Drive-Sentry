@@ -1,9 +1,13 @@
 import { useCallback, useState } from 'react';
-import { Alert, Platform, Text, View } from 'react-native';
+import { Alert, Platform, Text } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Metric, PageHeading, Screen, TextField } from '../../components/ui';
+import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Screen, TextField } from '../../components/ui';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
+import { ActionPair, PilotHeader, PilotIconButton, PilotPanel, PilotRow, PilotSheet, PilotText, SectionTitle } from '../../components/pilot';
+import { DateField } from '../../components/DateField';
+import { AnimatedValue } from '../../components/motion';
+import { SpendingBreakdown, Trends } from '../../components/Charts';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { formatRupees } from '../fuel/formatters';
 import { readOwnership, removeExpense, saveExpense } from './expenseRepository';
@@ -17,15 +21,22 @@ const newExpense = () => ({ date: localDate(), category: expenseCategories[0], a
 
 export default function OwnershipScreen() {
   const db = useSQLiteContext();
-  const { vehicle } = useLocalSearchParams<{ vehicle?: string }>();
+  const { vehicle, report } = useLocalSearchParams<{ vehicle?: string; report?: string }>();
   const { vehicles, selectedVehicle } = useSelectedVehicle();
   const selected = vehicle ? vehicles.find(v => String(v.id) === vehicle) : selectedVehicle;
   const vehicleId = selected?.id;
   const { colors } = useAppTheme();
   const [loaded, setLoaded] = useState<{ id: number; data: Awaited<ReturnType<typeof readOwnership>> }>();
   const [editor, setEditor] = useState<{ id?: number; draft: ReturnType<typeof newExpense> }>();
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [period, setPeriod] = useState('month');
+  const [customFrom, setFrom] = useState('');
+  const [customTo, setTo] = useState('');
+  const [showReport, setShowReport] = useState(report === '1');
+  const [showVehicle, setShowVehicle] = useState(false);
+  const [showDetail, setShowDetail] = useState(false);
+  const today = localDate();
+  const from = period === 'month' ? today.slice(0, 7) + '-01' : period === 'year' ? today.slice(0, 4) + '-01-01' : period === 'custom' ? customFrom : '';
+  const to = period === 'custom' ? customTo : period === 'all' ? '' : today;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -40,6 +51,7 @@ export default function OwnershipScreen() {
   }, [refresh]));
 
   const rows = data ? spendingRows(data.fuel, data.service, data.expenses) : [];
+  const chartSummary = data ? summarize(rows, data.fuel) : undefined;
   let summary: ReturnType<typeof summarize> | undefined;
   if (data) {
     try { summary = summarize(rows, data.fuel, from, to); }
@@ -74,56 +86,79 @@ export default function OwnershipScreen() {
   }
   const field = (key: keyof ReturnType<typeof newExpense>, value: string) =>
     setEditor(current => current && { ...current, draft: { ...current.draft, [key]: value } });
-  function chart(items: [string, number][]) {
-    const max = Math.max(1, ...items.map(([, value]) => value));
-    return items.map(([label, value]) => <View key={label} style={{ gap: 4 }}>
-      <Text style={{ color: colors.text }}>{label} · {formatRupees(value)}</Text>
-      <View style={{ backgroundColor: colors.surfaceRaised, height: 7, borderRadius: 6 }}>
-        <View style={{ backgroundColor: colors.accent, width: `${value / max * 100}%`, height: 7, borderRadius: 6 }} />
-      </View>
-    </View>);
-  }
-  return <Screen>
-    <AppButton label="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <PageHeading title="Ownership Analytics" subtitle={selected?.name ?? 'Select a vehicle to review its ownership costs.'} />
-    {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-    {notice ? <InlineMessage>{notice}</InlineMessage> : null}
-    {!selected ? <AppButton label="My Vehicles" onPress={() => router.push('/(tabs)/vehicles')} /> :
+  return <Screen footer={selected && data && !editor ? <AppButton label="Add expense" disabled={busy} onPress={() => edit()} /> : undefined}>
+    <PilotHeader title="Ownership costs" subtitle={selected?.name}
+      onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+      action={selected && <PilotIconButton label="Export report" icon="download" onPress={() => setShowReport(true)} />} />
+    {error && !editor && <InlineMessage tone="error">{error}</InlineMessage>}
+    {notice && <InlineMessage>{notice}</InlineMessage>}
+    {!selected ? <AppButton label="Open Garage" onPress={() => router.navigate('/(tabs)/vehicles')} /> :
       !data ? <LoadingState label="Loading ownership records…" /> : <>
-      <Card>
-        <ChoiceField label="Vehicle" value={String(selected.id)} options={vehicles.map(v => ({ value: String(v.id), label: v.name }))}
-          onChange={id => router.setParams({ vehicle: id })} />
-        <TextField label="From (YYYY-MM-DD, optional)" value={from} onChangeText={setFrom} />
-        <TextField label="Through (YYYY-MM-DD, optional)" value={to} onChangeText={setTo} />
-        <Text style={{ color: colors.muted }}>Totals reflect saved entries. Planned services and unrecorded costs are excluded.</Text>
-      </Card>
+      <PilotPanel style={{ padding: 0 }}>
+        <PilotRow icon="vehicle" title={selected.name} detail="Recorded expenses for this vehicle" onPress={() => setShowVehicle(true)} />
+      </PilotPanel>
+      <ChoiceField label="Reporting period" value={period} options={[
+        { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
+        { value: 'all', label: 'All time' }, { value: 'custom', label: 'Custom' },
+      ]} onChange={setPeriod} />
+      {period === 'custom' && <PilotPanel>
+        <DateField label="From (YYYY-MM-DD, optional)" value={customFrom} onChangeText={setFrom} />
+        <DateField label="Through (YYYY-MM-DD, optional)" value={customTo} onChangeText={setTo} />
+      </PilotPanel>}
       {!summary ? <InlineMessage tone="error">Check the reporting dates.</InlineMessage> : <>
-        <Card>
-          <Metric label="RECORDED SPENDING IN RANGE" value={formatRupees(summary.total)} />
-          <Text style={{ color: colors.muted }}>{summary.paid.length} {summary.paid.length === 1 ? 'recorded entry' : 'recorded entries'} · {summary.paid.length ? 'Partial histories may understate spending.' : 'No spending records for this range.'}</Text>
-          <Text style={{ color: colors.text }}>This month {formatRupees(summary.currentMonth)} · This year {formatRupees(summary.currentYear)}</Text>
-          <Text style={{ color: colors.text }}>All time {formatRupees(summary.allTime)}</Text>
-          {summary.average !== null && <Text style={{ color: colors.text }}>Average per month with records {formatRupees(Math.round(summary.average))}</Text>}
-          {summary.fuelCost !== null && <Text style={{ color: colors.text }}>Recorded fuel cost {formatRupees(Math.round(summary.fuelCost))}/km over valid full-tank intervals</Text>}
-          {summary.ownership !== null && <Text style={{ color: colors.text }}>Estimated ownership cost {formatRupees(Math.round(summary.ownership))}/km for the latest valid full-tank interval</Text>}
-          {summary.yearComparison && <Text style={{ color: colors.text }}>
-            {summary.yearComparison.latest} recorded {formatRupees(summary.yearComparison.current)} · {summary.yearComparison.latest - 1} recorded {formatRupees(summary.yearComparison.previous)}
-          </Text>}
-        </Card>
-        <Card><Text style={{ color: colors.text, fontWeight: '800' }}>Fuel, service and other expenses</Text>{chart(summary.totals.map(pair => [...pair]))}</Card>
-        {summary.month.size > 0 && <Card><Text style={{ color: colors.text, fontWeight: '800' }}>Monthly spending · latest 12 recorded months</Text>{chart([...summary.month].slice(-12))}</Card>}
-        {summary.category.size > 0 && <Card><Text style={{ color: colors.text, fontWeight: '800' }}>Category breakdown</Text>{chart([...summary.category].sort((a, b) => b[1] - a[1]))}</Card>}
-        <Card>
-          <Text style={{ color: colors.text, fontWeight: '800' }}>Ownership reports · selected date range</Text>
-          <AppButton label="Export CSV" variant="secondary" disabled={busy} onPress={() => exportReport('csv')} />
-          <AppButton label="Generate and open PDF" variant="secondary" disabled={busy} onPress={() => exportReport('pdf', true)} />
-          <AppButton label="Share or save PDF" variant="secondary" disabled={busy} onPress={() => exportReport('pdf')} />
-        </Card>
+        <PilotPanel style={{ backgroundColor: colors.hero, borderColor: colors.heroBorder }}>
+          <PilotText kind="eyebrow" tone="heroMuted">Total recorded spending</PilotText>
+          <AnimatedValue value={summary.total} format={formatRupees} style={{ color: colors.heroText, fontSize: 36, fontWeight: '800' }} />
+          <PilotText tone="heroMuted">{summary.paid.length === 0 ? 'No spending records for this period.' : summary.paid.length + ' recorded entries'}</PilotText>
+        </PilotPanel>
+        <SectionTitle title="Spending breakdown" />
+        <PilotPanel><SpendingBreakdown values={summary.totals.map(([label, value]) => ({ label, value }))} format={formatRupees} /></PilotPanel>
+        <SectionTitle title="Recent monthly spending" />
+        <PilotPanel><Trends label="Recorded monthly spending" format={formatRupees} values={[...(chartSummary?.month ?? [])].slice(-6).map(([label, value]) => ({
+          label, value, shortLabel: new Date(label + '-01T12:00:00').toLocaleDateString('en-IN', { month: 'short' }),
+        }))} /></PilotPanel>
+        {summary.paid.length > 0 && <>
+          <SectionTitle title="Recent transactions" />
+          <PilotPanel>
+            {summary.paid.slice(-5).reverse().map((item, index) => <Text key={item.date + '-' + index} style={{ color: colors.text }}>
+              {item.category} · {formatRupees(item.paise)} · {item.date}
+            </Text>)}
+          </PilotPanel>
+        </>}
+        <SectionTitle title="Cost details" action={showDetail ? 'Hide' : 'Show'} onPress={() => setShowDetail(value => !value)} />
+        {showDetail && <PilotPanel>
+          <PilotText>This month {formatRupees(summary.currentMonth)} · This year {formatRupees(summary.currentYear)}</PilotText>
+          <PilotText>All time {formatRupees(summary.allTime)}</PilotText>
+          {summary.average !== null && <PilotText>Average per month with records {formatRupees(Math.round(summary.average))}</PilotText>}
+          {summary.fuelCost !== null && <PilotText>Recorded fuel cost {formatRupees(Math.round(summary.fuelCost))}/km over valid full-tank intervals</PilotText>}
+          {summary.ownership !== null && <PilotText>Estimated ownership cost {formatRupees(Math.round(summary.ownership))}/km for the latest valid full-tank interval</PilotText>}
+          {summary.yearComparison && <PilotText>{summary.yearComparison.latest} · {formatRupees(summary.yearComparison.current)} / {summary.yearComparison.latest - 1} · {formatRupees(summary.yearComparison.previous)}</PilotText>}
+          {summary.category.size > 0 && <SpendingBreakdown values={[...summary.category].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }))} format={formatRupees} />}
+          <PilotText kind="caption" tone="muted">Planned services and trip estimates are excluded from recorded spending.</PilotText>
+        </PilotPanel>}
       </>}
-      <PageHeading title="Additional expenses" subtitle="Record costs that aren’t already in Fuel or Maintenance." />
-      {!editor ? <AppButton label="Add expense" disabled={busy} onPress={() => edit()} /> : <Card>
+      <SectionTitle title="Additional expenses" />
+      {!data.expenses.length && <InlineMessage>No additional expenses for this vehicle.</InlineMessage>}
+      {data.expenses.map(item => <Card key={item.id}>
+        <Text style={{ color: colors.text, fontWeight: '800' }}>{item.category} · {formatRupees(item.cost_paise)}</Text>
+        <Text style={{ color: colors.muted }}>{item.spent_on}{item.vendor ? ' · ' + item.vendor : ''}</Text>
+        {item.notes ? <Text style={{ color: colors.text }}>{item.notes}</Text> : null}
+        <ActionPair>
+          <AppButton label="Edit expense" variant="ghost" disabled={busy} onPress={() => edit(item)} />
+          <AppButton label="Delete expense" variant="danger" disabled={busy} onPress={() => Alert.alert('Delete expense?', 'This removes this entry from the vehicle’s ledger.', [
+            { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void perform(async () => {
+              await removeExpense(db, selected.id, item.id);
+              if (editor?.id === item.id) setEditor(undefined);
+              await refresh();
+            }) },
+          ])} />
+        </ActionPair>
+      </Card>)}
+
+      {editor && <PilotSheet title={editor.id ? 'Edit expense' : 'Add expense'} onClose={() => { if (!busy) setEditor(undefined); }}>
+        {error && <InlineMessage tone="error">{error}</InlineMessage>}
         <ChoiceField label="Category" value={editor.draft.category} options={expenseCategories.map(value => ({ value, label: value }))} onChange={v => field('category', v)} />
-        <TextField label="Date (YYYY-MM-DD)" value={editor.draft.date} onChangeText={v => field('date', v)} />
+        <DateField label="Date (YYYY-MM-DD)" value={editor.draft.date} onChangeText={v => field('date', v)} />
         <TextField label="Amount (₹)" keyboardType="decimal-pad" value={editor.draft.amount} onChangeText={v => field('amount', v)} />
         <TextField label="Vendor (optional)" value={editor.draft.vendor} onChangeText={v => field('vendor', v)} maxLength={120} />
         <TextField label="Notes (optional)" value={editor.draft.notes} onChangeText={v => field('notes', v)} maxLength={1000} />
@@ -133,23 +168,20 @@ export default function OwnershipScreen() {
           await refresh();
         })} />
         <AppButton label="Cancel" variant="ghost" disabled={busy} onPress={() => setEditor(undefined)} />
-      </Card>}
-      {!data.expenses.length && <InlineMessage>No additional expenses for this vehicle.</InlineMessage>}
-      {data.expenses.map(item => <Card key={item.id}>
-        <Text style={{ color: colors.text, fontWeight: '800' }}>{item.category} · {formatRupees(item.cost_paise)}</Text>
-        <Text style={{ color: colors.muted }}>{item.spent_on}{item.vendor ? ' · ' + item.vendor : ''}</Text>
-        {item.notes ? <Text style={{ color: colors.text }}>{item.notes}</Text> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <AppButton label="Edit expense" variant="ghost" disabled={busy} onPress={() => edit(item)} />
-          <AppButton label="Delete expense" variant="danger" disabled={busy} onPress={() => Alert.alert('Delete expense?', 'This removes this entry from the vehicle’s ledger.', [
-            { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void perform(async () => {
-              await removeExpense(db, selected.id, item.id);
-              if (editor?.id === item.id) setEditor(undefined);
-              await refresh();
-            }) },
-          ])} />
-        </View>
-      </Card>)}
+
+      </PilotSheet>}
+      {showVehicle && <PilotSheet title="Choose a vehicle" onClose={() => setShowVehicle(false)}>
+        {vehicles.map(item => <PilotRow key={item.id} title={item.name} icon="vehicle" checked={item.id === selected.id}
+          onPress={() => { router.setParams({ vehicle: String(item.id) }); setShowVehicle(false); }} />)}
+      </PilotSheet>}
     </>}
+    {showReport && <PilotSheet title="Export ownership report" onClose={() => setShowReport(false)}>
+      <PilotText tone="muted">Reports use the selected vehicle and reporting period.</PilotText>
+      <AppButton label="Export CSV" disabled={busy || !summary} onPress={() => exportReport('csv')} />
+      <AppButton label="Generate and open PDF" variant="secondary" disabled={busy || !summary} onPress={() => exportReport('pdf', true)} />
+      <AppButton label="Share or save PDF" variant="secondary" disabled={busy || !summary} onPress={() => exportReport('pdf')} />
+      {error && <InlineMessage tone="error">{error}</InlineMessage>}
+      {notice && <InlineMessage>{notice}</InlineMessage>}
+    </PilotSheet>}
   </Screen>;
 }

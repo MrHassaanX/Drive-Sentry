@@ -50,6 +50,21 @@ test('India Fuel Pumps validates the manifest and selects only geographically re
   assert.throws(() => parseIndiaFuelIndex({ ...sampleIndex, shards: [{ ...sampleShard, file: '../index.json' }] }), /Invalid/);
 });
 
+test('a newly generated catalogue leaves a four-day-old pump observation stale', () => {
+  const generatedAt = '2026-11-28T10:16:06.318Z';
+  const checkedAt = '2026-11-28T16:00:00Z';
+  const capturedAt = '2026-11-24T14:58:00.275Z';
+  const [shard] = parseIndiaFuelIndex({ ...sampleIndex, generatedAt });
+  const [outlet] = readIndiaFuelShard({
+    prefix: shard.prefix, outlets: [{ ...sampleOutlet, capturedAt }],
+  }, shard, approvedFixture, checkedAt);
+  const observed = outletPriceView(outlet.id, 'petrol', pricesForOutlet(outlet), Date.parse(checkedAt));
+  assert.equal(observed.price.observedAt, capturedAt);
+  assert.equal(observed.price.effectiveDate, null);
+  assert.equal(observed.freshness, 'stale');
+  assert.equal(observed.currentOfficial, false);
+});
+
 test('a search across a cell edge retains a successful shard and reports partial coverage', async t => {
   const origin = { latitude: 12.65, longitude: 77.30 };
   assert.deepEqual(indiaFuelShards(sampleIndex.shards, origin, 5).map(shard => shard.prefix), ['tdn', 'tdr']);

@@ -13,6 +13,13 @@ export const priceLabels = {
   unavailable: 'Outlet price unavailable',
 } as const;
 
+export const outletFreshnessLabels = {
+  recent: 'Recent observation',
+  older: 'Older observation',
+  stale: 'Stale price',
+  unavailable: 'Price unavailable',
+} as const;
+
 export function matchOutletPriceLocation(record: Station, stations: readonly Station[]) {
   const references = stationReferences(record);
   const exact = stations.filter(station => stationReferences(station).some(mapped => references.some(source =>

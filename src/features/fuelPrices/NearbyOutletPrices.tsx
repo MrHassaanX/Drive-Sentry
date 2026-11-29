@@ -9,21 +9,18 @@ import { directions } from '../stations/directions';
 import { stationDisplay } from '../stations/displayName';
 import { useStationSearch } from '../stations/useStationSearch';
 import OutletPriceCard, { OutletQuote } from './OutletPriceCard';
-import { FUEL_PRODUCT_NAMES, PRICE_FUELS, type OutletFuelPrice } from './model';
+import { FUEL_PRODUCT_NAMES, PRICE_FUELS, type PriceFuel } from './model';
 import { nearbyPriceRows } from './outletPrices';
+import { CatalogueStatus } from './CatalogueStatus';
 
-type ProductFilter = OutletFuelPrice['productClass'];
-const fuels: { value: ProductFilter; label: string }[] = [
-  ...PRICE_FUELS.map(value => ({ value, label: FUEL_PRODUCT_NAMES[value] })),
-  { value: 'premium', label: 'Premium' },
-];
+const fuels = PRICE_FUELS.map(value => ({ value, label: FUEL_PRODUCT_NAMES[value] }));
 const sortModes = [{ value: 'distance', label: 'Nearest' }, { value: 'price', label: 'Lowest recent price' }] as const;
 const pageSize = 6;
 
 export default function NearbyOutletPrices({ onCityPrices, initialCity }: { onCityPrices: () => void; initialCity?: string }) {
   const { colors } = useAppTheme();
   const { origin, radius, result, message, busy, run } = useStationSearch(initialCity);
-  const [fuel, setFuel] = useState<ProductFilter>('petrol');
+  const [fuel, setFuel] = useState<PriceFuel>('petrol');
   const [sort, setSort] = useState<'distance' | 'price'>('distance');
   const [showAddress, setShowAddress] = useState(false);
   const [limit, setLimit] = useState(pageSize);
@@ -41,7 +38,7 @@ export default function NearbyOutletPrices({ onCityPrices, initialCity }: { onCi
           setLimit(pageSize);
           run('gps', radius);
         }} />
-        <AppButton label="Search city or address" variant="secondary" disabled={busy} onPress={() => setShowAddress(true)} />
+        <AppButton label="Search city or address" variant="secondary" disabled={busy && !!origin} onPress={() => setShowAddress(true)} />
         <AppButton label="View on map" variant="ghost" onPress={() => {
           router.push({ pathname: '/fuel/nearby', params: { priceFuel: fuel } });
         }} />
@@ -61,8 +58,10 @@ export default function NearbyOutletPrices({ onCityPrices, initialCity }: { onCi
     {result && <>
       <Text style={[styles.title, { color: colors.text }]}>{rows.length} nearby outlets · {priced.length} with reported {fuel} prices</Text>
       <Text style={{ color: colors.muted }}>
-        {result.source} · {result.status} · {result.source.includes(' + ') ? 'Catalogue retrieved' : 'Retrieved'} {new Date(result.fetched).toLocaleString()}
+        {result.source} · {result.status}
+        {!result.catalogueSync && ' · Retrieved ' + new Date(result.fetched).toLocaleString()}
       </Text>
+      <CatalogueStatus sync={result.catalogueSync} />
       <InlineMessage>{priced.length ? 'Confirm current price at the pump.'
         : 'No source-reported prices for these outlets. Use the official price check for an individual pump.'}</InlineMessage>
       {visible.slice(0, limit).map(({ station, quotes }) => {

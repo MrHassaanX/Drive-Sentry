@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, Text, View } from 'react-native';
+import { AccessibilityInfo, Image, Platform, Text, ToastAndroid, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
-import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, PageHeading, Screen, TextField } from '../../components/ui';
+import * as Haptics from 'expo-haptics';
+import { ActionPair, ActionSlot, PilotAction, PilotHeader, PilotIconButton, PilotPanel, PilotText, SectionTitle } from '../../components/pilot';
+import { Reveal } from '../../components/motion';
+import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Screen, TextField } from '../../components/ui';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { toFuelEntryInput, validateFuelEntryForm } from '../fuel/validation';
@@ -30,6 +33,8 @@ export default function ReceiptScreen() {
   const [vehicleId, setVehicleId] = useState('');
   const [draft, setDraft] = useState<Draft>({});
   const [items, setItems] = useState<LineItem[]>([]);
+  const [manual, setManual] = useState(false);
+  const [showSources, setShowSources] = useState(false);
   const [asset, setAsset] = useState<Asset>();
   const [parsed, setParsed] = useState<ParsedReceipt>();
   const [printedUnit, setPrintedUnit] = useState('');
@@ -101,6 +106,8 @@ export default function ReceiptScreen() {
       if (!file) return;
       await validateReceiptImage(file.uri, file.name);
       setAsset(file);
+      setManual(true);
+      setShowSources(false);
       setParsed(undefined); setRaw(''); setShowRaw(false); setItems([]); setDraft({}); setPrintedUnit('');
       setSchedule(''); setEditing(''); invalidate();
       if (!nativeOcrAvailable) { setStatus('Image attached. Enter the receipt fields manually.'); return; }
@@ -168,6 +175,9 @@ export default function ReceiptScreen() {
       }, discardAttachment);
       await selectVehicle(vehicle.id).catch(() => {});
       setRaw('');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (Platform.OS === 'android') ToastAndroid.show('Reviewed record saved', ToastAndroid.SHORT);
+      AccessibilityInfo.announceForAccessibility('Reviewed record saved');
       router.replace(kind === 'fuel' ? '/(tabs)/fuel' : '/(tabs)/maintenance');
     } catch (cause) {
       setDuplicate(cause instanceof DuplicateReceiptError);
@@ -197,15 +207,28 @@ export default function ReceiptScreen() {
     Math.abs(Number(draft.quantity) * Number(draft.rate) - Number(draft.total)) > 1;
   const listedItemTotal = items.reduce((sum, item) => sum + (parseServiceCostPaise(item.cost) ?? 0), 0);
   const invoiceTotal = parseServiceCostPaise(draft.total ?? '');
-  return <Screen>
-    <AppButton label="Cancel and go back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <PageHeading title={kind === 'fuel' ? 'Scan Fuel Receipt' : 'Scan Service Bill'} subtitle="Read an image on this device or enter the receipt details manually." />
-    <Card>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <AppButton label="Take photo" variant="secondary" disabled={busy} onPress={() => void acquire('camera')} />
-        <AppButton label="Choose gallery image" variant="secondary" disabled={busy} onPress={() => void acquire('gallery')} />
-      </View>
-      <AppButton label="Choose image from files" variant="secondary" disabled={busy} onPress={() => void acquire('files')} />
+  const reviewing = manual && !(busy && status.startsWith('Reading'));
+  return <Screen footer={reviewing ? <AppButton label={duplicate ? 'Confirm separate transaction and save' : 'Confirm and save'}
+    loading={busy} onPress={() => void save(duplicate)} /> : undefined}>
+    <PilotHeader title={kind === 'fuel' ? 'Scan receipt' : 'Scan service invoice'}
+      subtitle={reviewing ? 'Step 2 of 2 · Review and confirm' : 'Step 1 of 2 · Capture or import'}
+      onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
+      action={manual && <PilotIconButton label="Image options" icon="more" onPress={() => setShowSources(value => !value)} />} />
+    <View accessibilityRole="progressbar" accessibilityLabel="Receipt review steps" accessibilityValue={{ now: reviewing ? 2 : 1, min: 0, max: 2 }}
+      style={{ height: 5, backgroundColor: colors.surfaceRaised, borderRadius: 3, overflow: 'hidden' }}>
+      <View style={{ height: '100%', backgroundColor: colors.teal, width: reviewing ? '100%' : '50%' }} />
+    </View>
+    <PilotPanel>
+      {!manual && <PilotText kind="section">Add a clear photo</PilotText>}
+      {!manual && <PilotText tone="muted">Recognition runs on this device. You review the values before anything is saved.</PilotText>}
+      {(!manual || showSources) && <>
+        <ActionPair>
+          <ActionSlot><PilotAction label="Take photo" icon="receipt" disabled={busy} onPress={() => void acquire('camera')} /></ActionSlot>
+          <ActionSlot><PilotAction label="Choose gallery image" icon="document" secondary disabled={busy} onPress={() => void acquire('gallery')} /></ActionSlot>
+        </ActionPair>
+        <AppButton label="Choose image from files" variant="secondary" disabled={busy} onPress={() => void acquire('files')} />
+        {!manual && <AppButton label="Enter details manually" variant="ghost" disabled={busy} onPress={() => setManual(true)} />}
+      </>}
       {!nativeOcrAvailable && <Text style={{ color: colors.muted }}>Native OCR requires the DriveSentry development build. Manual review and attachment saving are available here.</Text>}
       {asset && <Image accessibilityLabel="Original receipt image" source={{ uri: asset.uri }} resizeMode="contain" style={{ height: 270, width: '100%' }} />}
       {imageError ? <InlineMessage tone="error">{imageError}</InlineMessage> : null}
@@ -213,8 +236,10 @@ export default function ReceiptScreen() {
       {busy && status.startsWith('Reading') && <LoadingState label="Recognizing receipt text…" />}
       {raw ? <AppButton label={showRaw ? 'Hide recognized text' : 'Show recognized text'} variant="ghost" onPress={() => setShowRaw(value => !value)} /> : null}
       {showRaw && <Text selectable style={{ color: colors.muted }}>{raw}</Text>}
-    </Card>
-    <Card>
+    </PilotPanel>
+    {reviewing && <>
+    <SectionTitle title="Confirm extracted details" />
+    <Reveal><Card>
       <ChoiceField label="Confirm vehicle" value={vehicleId} options={vehicles.map(item => ({ value: String(item.id), label: item.name }))}
         onChange={id => {
           if (id === vehicleId) return;
@@ -252,7 +277,7 @@ export default function ReceiptScreen() {
         {field('parts', 'Printed parts subtotal (review only)', 14)}
       </>}
       {field('total', 'Final amount paid (₹)', 14)}
-    </Card>
+    </Card></Reveal>
     {kind === 'service' && <Card>
       <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>Invoice line items</Text>
       <Text style={{ color: colors.muted }}>Reviewed items describe the service. Only the final invoice total contributes to spending.</Text>
@@ -272,8 +297,7 @@ export default function ReceiptScreen() {
       <ChoiceField label="Review confirmation" value={confirmed ? 'yes' : ''} options={[{ value: 'yes', label: 'I verified the vehicle and record details' }]}
         onChange={() => { setConfirmed(current => !current); setDuplicate(false); }} />
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
-      <AppButton label={duplicate ? 'Confirm separate transaction and save' : 'Save reviewed record'} loading={busy}
-        onPress={() => void save(duplicate)} />
     </Card>
+    </>}
   </Screen>;
 }

@@ -1,3 +1,5 @@
+import { PilotHeader } from '../../components/pilot';
+import { DateField } from '../../components/DateField';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -64,8 +66,8 @@ function ScheduleForm({ selectedVehicle, scheduleId }: { selectedVehicle: Vehicl
   };
 
   if (!ready) return <Screen>{error ? <InlineMessage tone="error">{error}</InlineMessage> : <LoadingState label="Loading schedule…" />}<AppButton label="Cancel" onPress={() => router.back()} variant="secondary" /></Screen>;
-  return <Screen>
-    <PageHeading eyebrow={selectedVehicle.name} title={scheduleId ? 'Edit schedule' : 'Manage schedule'} subtitle="Choose your own service intervals. DriveSentry does not assume manufacturer intervals." />
+  return <Screen footer={<AppButton label={scheduleId ? 'Save schedule' : 'Add schedule'} onPress={() => void onSave()} loading={saving} />}>
+    <PilotHeader title={scheduleId ? 'Edit schedule' : 'Add schedule'} subtitle={selectedVehicle.name} onBack={() => { if (!saving) router.back(); }} />
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     <Card>
       <TextField label="Service category" value={category} onChangeText={setCategory} maxLength={80} placeholder="e.g. Engine oil" />
@@ -74,10 +76,8 @@ function ScheduleForm({ selectedVehicle, scheduleId }: { selectedVehicle: Vehicl
       <Text style={{ color: colors.muted, lineHeight: 20 }}>When both intervals are set, maintenance is due when either limit is reached.</Text>
       <Text style={{ color: colors.muted, lineHeight: 20 }}>Enter a known starting reading. This fallback is used when no completed service is linked. Upgraded schedules may need it entered again.</Text>
       <TextField label="Baseline odometer (km)" value={baselineOdometerKm} onChangeText={setBaselineOdometerKm} keyboardType="numeric" />
-      <TextField label="Baseline date (YYYY-MM-DD, required for time intervals)" value={baselineDate} onChangeText={setBaselineDate} placeholder="2026-11-18" />
+      <DateField label="Baseline date (YYYY-MM-DD, required for time intervals)" value={baselineDate} onChangeText={setBaselineDate} placeholder="2026-11-18" />
       <ChoiceField label="Schedule" value={enabled ? 'enabled' : 'disabled'} options={[{ value: 'enabled', label: 'Enabled' }, { value: 'disabled', label: 'Disabled' }]} onChange={(value) => setEnabled(value === 'enabled')} />
-      <AppButton label={scheduleId ? 'Save schedule' : 'Add schedule'} onPress={() => void onSave()} loading={saving} />
-      <AppButton label="Cancel" onPress={() => router.back()} variant="secondary" />
     </Card>
   </Screen>;
 }

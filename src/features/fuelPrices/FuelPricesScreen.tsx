@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Linking, Modal, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Metric, PageHeading, Screen, TextField } from '../../components/ui';
+import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Metric, Screen, TextField } from '../../components/ui';
+import { PilotHeader, PilotPanel, PilotRow, PilotSheet } from '../../components/pilot';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { formatRupees } from '../fuel/formatters';
 import {
@@ -34,8 +35,7 @@ export default function FuelPricesScreen() {
   const [outletCity, setOutletCity] = useState<CityId>();
   return (
     <Screen>
-      <AppButton label="‹ Fuel" accessibilityLabel="Back to Fuel" variant="ghost" onPress={() => router.back()} />
-      <PageHeading title="Indian Fuel Prices" />
+      <PilotHeader title="Fuel prices" subtitle="Outlet observations and city references" onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/fuel')} />
       <ChoiceField label="Price coverage" value={mode} options={[...views]} onChange={setMode} />
       {mode === 'nearby' ? <NearbyOutletPrices initialCity={outletCity} onCityPrices={() => setMode('reference')} />
         : <CityReferencePrices onBrowseCity={city => { setOutletCity(city); setMode('nearby'); }} />}
@@ -59,20 +59,16 @@ function CityReferencePrices({ onBrowseCity }: { onBrowseCity: (city: CityId) =>
 
   return (
     <>
-      <AppButton label={`City · ${city?.name ?? 'Select a city'}`} variant="secondary"
-        onPress={() => { setQuery(''); setChoosing(true); }} />
-      {choosing && <Modal onRequestClose={() => setChoosing(false)}>
-        <Screen>
-          <AppButton label="Close city picker" variant="ghost" onPress={() => setChoosing(false)} />
-          <PageHeading title="Choose a city" />
+      <PilotPanel style={{ padding: 0 }}><PilotRow icon="pin" title={city?.name ?? 'Select a city'} detail="Price reference area"
+        onPress={() => { setQuery(''); setChoosing(true); }} /></PilotPanel>
+      {choosing && <PilotSheet title="Choose a city" onClose={() => setChoosing(false)}>
           <TextField label="Search cities" value={query} onChangeText={setQuery} />
           {matchingCities.map(entry => <AppButton key={entry.id} label={entry.label} variant="secondary" onPress={() => {
             selectCity(entry.id);
             setChoosing(false);
           }} />)}
           {!matchingCities.length && <InlineMessage>No matching city.</InlineMessage>}
-        </Screen>
-      </Modal>}
+      </PilotSheet>}
       {!isMetroCity(cityId) ? <Card>
         <Text style={[styles.title, { color: colors.text }]}>Official city reference unavailable</Text>
         <Text style={[styles.body, { color: colors.muted }]}>The PPAC reference feed covers Delhi, Mumbai, Chennai and Kolkata. You can still check dated prices reported by individual outlets around {city?.name}.</Text>

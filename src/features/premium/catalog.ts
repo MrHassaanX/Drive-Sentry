@@ -1,5 +1,3 @@
-export const checkedOn = '21 November 2026';
-
 export const grades = {
   xp100: { name: 'XP100', company: 'IndianOil', octane: 100, url: 'https://iocl.com/xp100',
     description: 'High-octane petrol. IndianOil publishes a grade-specific outlet roster.' },
@@ -26,33 +24,3 @@ export const grades = {
 } as const;
 
 export type Grade = keyof typeof grades;
-export type PremiumFilter = 'premium' | 'stations' | 'e0' | 'speed-family' | Grade;
-
-export const premiumFilters: { id: PremiumFilter; label: string }[] = [
-  { id: 'premium', label: 'All premium grades' },
-  { id: 'e0', label: 'Verified E0 only' },
-  { id: 'xp100', label: 'XP100' },
-  { id: 'xp95', label: 'XP95' },
-  { id: 'speed-family', label: 'SPEED grades' },
-  { id: 'speed100', label: 'SPEED 100' },
-  { id: 'power', label: 'poWer' },
-  { id: 'power99', label: 'poWer99' },
-  { id: 'power100', label: 'poWer100' },
-  { id: 'stations', label: 'All stations' },
-];
-
-export const officialLookups = [
-  { label: 'IndianOil XP100 outlets', url: grades.xp100.url },
-  { label: 'BPCL fuel and outlet information', url: grades.speed97.url },
-  { label: 'HPCL poWer100 outlets', url: grades.power100.url },
-];
-
-export const labSampleReference = {
-  publisher: 'Autocar India',
-  date: '22 September 2025',
-  url: 'https://www.autocarindia.com/auto-features/how-much-ethanol-is-in-your-petrol-437339',
-  samples: {
-    XP95: '19.88% ethanol',
-    XP100: 'less than 0.20% ethanol',
-  } as Partial<Record<string, string>>,
-};

@@ -1,9 +1,10 @@
+import { PilotHeader, SectionTitle } from '../../components/pilot';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, View, StyleSheet } from 'react-native';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { AppButton, ChoiceField, InlineMessage, PageHeading, Screen, TextField } from '../../components/ui';
+import { AppButton, ChoiceField, InlineMessage, Screen, TextField } from '../../components/ui';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
 import type { Vehicle, VehicleFormErrors, VehicleFormInput } from './types';
 import { createVehicle, updateVehicle } from './repository';
@@ -68,14 +69,11 @@ export function VehicleEditor({ vehicle }: { vehicle?: Vehicle }) {
   };
 
   return (
-    <Screen>
-      <PageHeading
-        eyebrow={vehicle ? 'Vehicle profile' : 'Your garage'}
-        title={vehicle ? 'Edit vehicle' : 'Add a vehicle'}
-        subtitle={vehicle ? 'Keep the details for this vehicle up to date.' : 'Add the essentials to start building your vehicle history.'}
-      />
+    <Screen footer={<AppButton label={vehicle ? 'Save changes' : 'Add to my garage'} onPress={() => void save()} loading={isSaving} />}>
+      <PilotHeader title={vehicle ? 'Edit vehicle' : 'Add a vehicle'} subtitle={vehicle?.name} onBack={() => { if (!isSaving) router.back(); }} />
       {saveError ? <InlineMessage tone="error">{saveError}</InlineMessage> : null}
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.form}>
+        <SectionTitle title="Vehicle identity" />
         <TextField label="Vehicle name" placeholder="e.g. Family car" value={form.name} onChangeText={(value) => updateField('name', value)} error={errors.name} returnKeyType="next" />
         <View style={styles.row}>
           <View style={styles.half}>
@@ -101,7 +99,7 @@ export function VehicleEditor({ vehicle }: { vehicle?: Vehicle }) {
           onChange={(value) => updateField('fuelType', value)}
         />
         <TextField
-          label="Profile odometer (km)"
+          label="Recorded odometer (km)"
           placeholder="0"
           keyboardType="number-pad"
           value={form.currentOdometerKm}
@@ -130,8 +128,6 @@ export function VehicleEditor({ vehicle }: { vehicle?: Vehicle }) {
             />
           </View>
         </View>
-        <AppButton label={vehicle ? 'Save changes' : 'Add to my garage'} onPress={() => void save()} loading={isSaving} />
-        <AppButton label="Cancel" onPress={() => router.back()} variant="ghost" disabled={isSaving} />
       </KeyboardAvoidingView>
     </Screen>
   );

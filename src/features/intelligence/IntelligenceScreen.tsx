@@ -2,7 +2,10 @@ import { useCallback, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, PageHeading, Screen, TextField } from '../../components/ui';
+import { AppButton, Card, ChoiceField, InlineMessage, LoadingState, Screen, TextField } from '../../components/ui';
+import { PilotAction, PilotHeader, PilotIconButton, PilotPanel, PilotRow, PilotSheet, PilotText, SectionTitle } from '../../components/pilot';
+import { DateField } from '../../components/DateField';
+import { expiryStatus } from '../ownership/dates';
 import { useSelectedVehicle } from '../../context/SelectedVehicleContext';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { getLatestFuelReading } from '../fuel/calculations';
@@ -35,6 +38,8 @@ export default function IntelligenceScreen() {
     vehicleId: number; history: Awaited<ReturnType<typeof readServiceIntelligence>>;
     warranties: Warranty[]; documents: Awaited<ReturnType<typeof listDocuments>>; odometer: number;
   }>();
+  const [showThresholds, setShowThresholds] = useState(false);
+  const [expandedWarranty, setExpandedWarranty] = useState<Warranty>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<{ id?: number; value: WarrantyDraft }>();
@@ -86,9 +91,18 @@ export default function IntelligenceScreen() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not complete the action.'); }
     finally { setBusy(false); }
   }
-  return <Screen key={draft ? 'edit' : view}>
-    <AppButton label="Back" variant="ghost" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />
-    <PageHeading title={view === 'repairs' ? 'Repair Insights' : 'Warranty Tracker'} subtitle={owner?.name ?? 'Select a vehicle to see its records.'} />
+  const attention = current?.warranties.filter(item => ['Expired', 'Expiring soon'].includes(expiryStatus(warrantyExpiry(item)))) ?? [];
+  return <Screen key={draft ? 'edit' : view} footer={current && id !== undefined && !draft && view === 'warranties' ?
+    <PilotAction label="Add warranty" icon="plus" onPress={() => setDraft({ value: blank(id) })} /> : undefined}>
+    <PilotHeader title={draft ? (draft.id ? 'Edit warranty' : 'Add warranty') : (view === 'repairs' ? 'Repair insights' : 'Warranties')}
+      subtitle={owner?.name ?? 'Recorded component coverage'}
+      onBack={() => {
+        if (busy) return;
+        if (draft) { setDraft(undefined); router.setParams({ warranty: undefined }); }
+        else if (router.canGoBack()) router.back();
+        else router.replace('/');
+      }}
+      action={view === 'repairs' && !draft && <PilotIconButton label="Repair insight thresholds" icon="settings" onPress={() => setShowThresholds(true)} />} />
     {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
     {id === undefined ? <AppButton label="My Vehicles" onPress={() => router.push('/(tabs)/vehicles')} /> :
       !current ? <LoadingState label="Loading vehicle history…" /> : <>
@@ -105,8 +119,8 @@ export default function IntelligenceScreen() {
           <ChoiceField label="Warranty provider" value={draft.value.provider_type} options={[...kinds]} onChange={value => update('provider_type', value)} />
           {textField('brand', 'Brand or model (optional)', 120)}
           {textField('vendor', 'Vendor or workshop (optional)', 120)}
-          {textField('installed_on', 'Installation date (YYYY-MM-DD, optional)', 10)}
-          {textField('expires_on', 'Expiry date (YYYY-MM-DD, optional)', 10)}
+          <DateField label="Installation date (optional)" value={draft.value.installed_on ?? ''} onChangeText={value => update('installed_on', value || null)} />
+          <DateField label="Expiry date (optional)" value={draft.value.expires_on ?? ''} onChangeText={value => update('expires_on', value || null)} />
           {numberField('duration_months', 'Duration in months (optional)')}
           {numberField('installed_km', 'Installation odometer (km, optional)')}
           {numberField('limit_km', 'Distance limit from installation (km, optional)')}
@@ -126,39 +140,51 @@ export default function IntelligenceScreen() {
           })} />
           <AppButton label="Cancel" variant="ghost" disabled={busy} onPress={() => { setDraft(undefined); router.setParams({ warranty: undefined }); }} />
         </Card> : <>
-          <AppButton label="Add warranty" onPress={() => setDraft({ value: blank(id) })} />
+          <PilotPanel style={{ borderLeftWidth: 3, borderLeftColor: attention.length ? colors.warning : colors.teal }}>
+            <PilotText kind="eyebrow" tone="muted">Coverage overview</PilotText>
+            <PilotText kind="title">{attention.length ? attention.length + ' need attention' : current.warranties.length ? 'No upcoming expiries' : 'No warranties yet'}</PilotText>
+            {attention[0] && <PilotRow icon="shield" title={attention[0].component} detail={expiryStatus(warrantyExpiry(attention[0]))}
+              onPress={() => setExpandedWarranty(attention[0])} />}
+          </PilotPanel>
+          <SectionTitle title="Your warranties" />
           {!current.warranties.length && <InlineMessage>No component warranties recorded for this vehicle.</InlineMessage>}
-          {current.warranties.map(item => <Card key={item.id}>
-            <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{item.component}</Text>
+          {current.warranties.map(item => <PilotPanel key={item.id} style={{ padding: 0 }}>
+            <PilotRow title={item.component} icon="shield" detail={warrantyStatus(item, current.odometer)} onPress={() => setExpandedWarranty(item)} />
+          </PilotPanel>)}
+          {expandedWarranty && (() => {
+            const item = expandedWarranty;
+            return <PilotSheet title={item.component} onClose={() => setExpandedWarranty(undefined)}>
             <Text style={{ color: colors.muted }}>{kinds.find(kind => kind.value === item.provider_type)?.label}{item.brand ? ' · ' + item.brand : ''}{item.vendor ? ' · ' + item.vendor : ''}</Text>
             <Text style={{ color: colors.accent, fontWeight: '800' }}>{warrantyStatus(item, current.odometer)}{warrantyExpiry(item) ? ' · ' + warrantyExpiry(item) : ''}</Text>
             {item.limit_km !== null && <Text style={{ color: colors.muted }}>{item.limit_km.toLocaleString('en-IN')} km from installation{item.installed_km === null ? ' · installation reading missing' : ' at ' + item.installed_km.toLocaleString('en-IN') + ' km'}</Text>}
             {item.notes ? <Text style={{ color: colors.text }}>{item.notes}</Text> : null}
-            {item.document_id !== null && <AppButton label="Open warranty document" variant="secondary" onPress={() => selectPdf(item.document_id!)} />}
+            {item.document_id !== null && <AppButton label="Open warranty document" variant="secondary" onPress={() => { setExpandedWarranty(undefined); selectPdf(item.document_id!); }} />}
             {item.service_id !== null && <AppButton label="Review linked service" variant="ghost" onPress={() => {
-              setSelectedService(String(item.service_id)); router.setParams({ section: 'repairs' });
+              setExpandedWarranty(undefined); setSelectedService(String(item.service_id)); router.setParams({ section: 'repairs' });
             }} />}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <AppButton label="Edit warranty" variant="ghost" disabled={busy} onPress={() => edit(item)} />
+              <AppButton label="Edit warranty" variant="ghost" disabled={busy} onPress={() => { setExpandedWarranty(undefined); edit(item); }} />
               <AppButton label="Delete warranty" variant="danger" disabled={busy} onPress={() => Alert.alert('Delete warranty?', 'Linked documents and services stay in your records.', [
                 { text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => void perform(async () => {
                   await deleteWarranty(db, item.id, id);
+                  setExpandedWarranty(undefined);
                   await reconcileReminders(db).catch(() => setError('Warranty deleted. Reminder reconciliation will retry when the app opens.'));
                 }) },
               ])} />
             </View>
-          </Card>)}
+          </PilotSheet>;
+          })()}
         </> : <>
           <InlineMessage>Recorded service history insight — not a mechanical diagnosis.</InlineMessage>
-          <Card>
-            <Text style={{ color: colors.text, fontWeight: '800' }}>Repeat thresholds</Text>
+          {showThresholds && <PilotSheet title="Repeat thresholds" onClose={() => setShowThresholds(false)}>
             <Text style={{ color: colors.muted }}>Same component and vehicle, within both limits. Common routine items use at most 60 days and 1,500 km.</Text>
             <TextField label="Maximum days" keyboardType="numeric" value={limits.days} onChangeText={days => setLimits(value => ({ ...value, days }))} />
             <TextField label="Maximum recorded km" keyboardType="numeric" value={limits.km} onChangeText={km => setLimits(value => ({ ...value, km }))} />
             <AppButton label="Save thresholds" variant="secondary" disabled={busy} onPress={() => void perform(async () => {
               await saveRepairRule(db, id, { max_days: Number(limits.days), max_km: Number(limits.km) });
             })} />
-          </Card>
+          </PilotSheet>}
+          <SectionTitle title="Recorded observations" />
           {!insights.length && <InlineMessage>No repeat observations match this vehicle’s rule.</InlineMessage>}
           {insights.map(item => <Card key={item.key}>
             <Text style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{item.component} recorded twice</Text>

@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import Constants from 'expo-constants';
-import { ActivityIndicator, FlatList, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from 'react-native-reanimated';
+import { PilotAction, PilotHeader, PilotIconButton, PilotSheet } from '../../components/pilot';
 import { AppButton, InlineMessage, LoadingState } from '../../components/ui';
 import { useAppTheme } from '../../hooks/useAppTheme';
-import { premiumFilters, type PremiumFilter } from '../premium/catalog';
-import { communityEvidence, evidenceForStation, gradeName, listingEvidence, matchesPremium, verifiedE0 } from '../premium/evidence';
+import { E0_FINDER_TITLE, e0Composition, e0OutletEvidence, e0ProductKey } from '../premium/e0';
 import OutletPriceCard from '../fuelPrices/OutletPriceCard';
-import { outletPriceQuotes } from '../fuelPrices/outletPrices';
+import { outletFreshnessLabels, outletPriceQuotes } from '../fuelPrices/outletPrices';
+import { CatalogueStatus } from '../fuelPrices/CatalogueStatus';
 import { formatRupees } from '../fuel/formatters';
 import { stationBrand } from './brands';
 import { stationDisplay } from './displayName';
@@ -25,18 +25,18 @@ import AddressSearch from './AddressSearch';
 import StationMap from './StationMap';
 import { useStationSearch } from './useStationSearch';
 
-const generalFilters = [...premiumFilters.filter(option => option.id === 'stations'),
-  ...premiumFilters.filter(option => option.id !== 'stations')];
 const fuelChoices = ['All fuels', 'Petrol', 'Diesel'] as const;
 const hasStationMap = Platform.OS === 'ios' || Platform.OS === 'android';
-const reveal = FadeInDown.duration(180).reduceMotion(ReduceMotion.System);
-const dismiss = FadeOutDown.duration(140).reduceMotion(ReduceMotion.System);
 const indiaCentre = { latitude: 22, longitude: 79 };
 const academic = Constants.expoConfig?.extra?.buildProfile === 'academic-testing';
 const radii: Radius[] = academic || process.env.EXPO_PUBLIC_GEOAPIFY_API_KEY?.trim() ? [3, 5, 10, 25, 50] : [3, 5, 10];
 const noStations: [] = [];
 
-export default function StationFinder({ premium = false }: { premium?: boolean }) {
+const observationDate = (value: string) => new Date(value).toLocaleDateString('en-IN', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+});
+
+export default function StationFinder({ e0 = false }: { e0?: boolean }) {
   const { colors } = useAppTheme();
   const { gpsTest, priceFuel } = useLocalSearchParams<{ gpsTest?: string; priceFuel?: string }>();
   const { origin, radius, result, message, busy, run } = useStationSearch();
@@ -52,58 +52,56 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
   const [brand, setBrand] = useState('');
   const [selection, setSelection] = useState<{ id: string; origin: SearchOrigin }>();
   const [showDetails, setShowDetails] = useState(false);
-  const [filter, setFilter] = useState<PremiumFilter>(premium ? 'e0' : 'stations');
-  const evidence = useMemo(() => new Map(result ? result.stations.map(station => [
-    station.id, evidenceForStation(station, [...communityEvidence(station, result.fetched), ...listingEvidence(station)]),
-  ] as const) : []), [result]);
+  const evidence = useMemo(() => new Map(e0 && result ? result.stations.map(station => [
+    station.id, e0OutletEvidence(station),
+  ] as const) : []), [e0, result]);
   const brands = useMemo(() => {
     const counts = new Map<string, number>();
     for (const station of result?.stations ?? []) {
+      if (e0 && !evidence.get(station.id)) continue;
       const name = stationBrand(station);
       if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
     }
     return [...counts].sort(([a], [b]) => a.localeCompare(b));
-  }, [result]);
-  const grade = premium || filter !== 'stations';
+  }, [e0, evidence, result]);
   const stations = useMemo(() => result?.stations.filter(station =>
     (!brand || stationBrand(station) === brand) &&
-    (fuel === 'All fuels' || stationSupportsFuel(station, fuel)) &&
-    (!grade || matchesPremium(filter, evidence.get(station.id) ?? []))) ?? [],
-  [brand, evidence, filter, fuel, grade, result]);
-  const resultNoun = grade && filter !== 'stations'
-    ? (stations.length === 1 ? 'match' : 'matches')
-    : (stations.length === 1 ? 'station' : 'stations');
+    (e0 ? !!evidence.get(station.id) : fuel === 'All fuels' || stationSupportsFuel(station, fuel))) ?? [],
+  [brand, e0, evidence, fuel, result]);
+  const resultNoun = (e0 ? 'E0 ' : '') + (stations.length === 1 ? 'station' : 'stations');
   const simulated = origin?.kind === 'emulator' || origin?.kind === 'mock';
   const selectedId = selection?.origin === origin ? selection?.id : undefined;
   const selected = selectedId ? stations.find(station => station.id === selectedId ||
     station.references?.some(reference => reference.id === selectedId)) : undefined;
   const selectedDisplay = selected && stationDisplay(selected);
-  const selectedEvidence = selected ? evidence.get(selected.id) ?? [] : [];
+  const selectedEvidence = selected ? evidence.get(selected.id) : undefined;
   const allPrices = selected ? pricesForOutlet(selected) : [];
-  const preview = selected ? (premium ? ['premium', 'petrol', 'diesel'] as const : ['petrol', 'diesel', 'premium'] as const)
-    .flatMap(product => outletPriceQuotes(selected.id, product, allPrices).slice(0, 1)) : [];
-  const unavailable = filter === 'e0'
-    ? 'No verified E0 outlets in these results.'
-    : grade && filter !== 'stations' ? 'No matching premium-grade evidence in these results.' : 'No stations match these filters.';
+  const preview = selected ? e0
+    ? outletPriceQuotes(selected.id, 'premium', allPrices).filter(({ price }) =>
+      price.fuel === 'petrol' && e0ProductKey(price.productName) === selectedEvidence?.productKey)
+    : (['petrol', 'diesel', 'premium'] as const).flatMap(product => outletPriceQuotes(selected.id, product, allPrices).slice(0, 1)) : [];
+  const unavailable = e0 ? 'No stations with both a recent outlet listing and qualifying E0 composition evidence.' :
+    'No stations match these filters.';
   const muted = { color: colors.muted };
   const text = { color: colors.text };
   const accent = { color: colors.accent };
   const outline = { backgroundColor: colors.surface, borderColor: colors.border };
   const fix = origin && 'fix' in origin ? origin.fix : undefined;
-  const mapCenter = overview ? indiaCentre : origin;
-  const mapStations = overview ? noStations : stations;
+  const previewIndia = overview || (hasStationMap && !origin);
+  const mapCenter = previewIndia ? indiaCentre : origin;
+  const mapStations = previewIndia ? noStations : stations;
 
   useEffect(() => {
-    if (!overview || !academic) return;
+    if (!overview || !academic || e0) return;
     let active = true;
     getIndiaCatalogueCoverage().then(value => {
       if (active) { setCoverage(value); setCoverageUnavailable(false); }
     }).catch(() => { if (active) setCoverageUnavailable(true); });
     return () => { active = false; };
-  }, [overview]);
+  }, [e0, overview]);
 
   function changeSearch(source: StationSearchSource, km = radius, refresh = false) {
-    if (busy) return;
+    if (busy && (typeof source !== 'object' || origin)) return;
     setOverview(false);
     setShowCoordinates(false);
     if (!refresh) setSelection(undefined);
@@ -126,32 +124,29 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
     return (
       <Pressable accessibilityRole="button" accessibilityState={options}
         disabled={options.disabled} onPress={onPress} style={[styles.chip, outline,
-          options.selected && { backgroundColor: colors.accentSoft, borderColor: colors.accent },
+          options.selected && { backgroundColor: colors.accent, borderColor: colors.accent },
           options.disabled && styles.disabled]}>
-        <Text style={[styles.chipText, options.selected ? accent : text]}>{label}</Text>
+        <Text style={[styles.chipText, options.selected ? { color: colors.accentText } : text]}>{label}</Text>
       </Pressable>
     );
   }
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={[styles.screen, { backgroundColor: colors.background }]}>
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
-        <View style={styles.toolbar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to Fuel" onPress={() => router.back()} style={styles.back}>
-            <Text style={[styles.link, accent]}>‹ Fuel</Text>
-          </Pressable>
-          <Text accessibilityRole="header" style={[styles.title, text]}>{premium ? 'E0 Explorer' : 'Fuel Map'}</Text>
-        </View>
+        <PilotHeader title={e0 ? E0_FINDER_TITLE : 'Find fuel'} subtitle={e0 ? 'Find petrol offered without ethanol blending' : 'Search around a place or your location'}
+          onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/fuel')}
+          action={<PilotIconButton label="Filters" icon="filter" onPress={() => { setShowDetails(false); setShowSearch(true); }} />} />
+        <PilotAction label="Search places and addresses" icon="map" secondary disabled={busy && !!origin} onPress={() => setShowAddress(true)} />
         <View style={styles.toolbar}>
           <View style={styles.location}>
             <Text style={[styles.locationTitle, text]} numberOfLines={2}>{overview ? 'India overview' : origin?.kind === 'address'
               ? 'Selected address: ' + origin.label : origin?.label ?? (busy ? 'Finding your location…' : 'Location unavailable')}</Text>
             <Text style={[styles.small, muted]} numberOfLines={1}>
-              {overview ? 'Pan or zoom to plan a stop' : `${radius} km${brand ? ' · ' + brand : ''}${grade && filter !== 'stations' ? ' · ' + premiumFilters.find(option => option.id === filter)?.label : ''}`}
+              {overview ? 'Pan or zoom to plan a stop' : `${radius} km${brand ? ' · ' + brand : ''}`}
             </Text>
           </View>
-          {chip('Explore India', () => setShowAddress(true), { disabled: busy })}
-          {chip('Filters', () => { setShowDetails(false); setShowSearch(true); })}
+          <PilotIconButton label="Use current location" icon="locate" disabled={busy} onPress={() => changeSearch('gps')} />
         </View>
         <View style={styles.toolbar}>
           {hasStationMap && chip('India overview', () => {
@@ -159,7 +154,6 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
             setSelection(undefined);
             setOverview(true);
           }, { selected: overview })}
-          {chip('Use current location', () => changeSearch('gps'), { disabled: busy })}
           {!!fix && !overview && chip('GPS details', () => setShowCoordinates(!showCoordinates), { selected: showCoordinates })}
         </View>
         {!!fix && !overview && <Text style={[styles.small, muted]}>
@@ -167,9 +161,8 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
             ? 'Location accuracy unavailable' : `Location accuracy ±${Math.round(fix.coords.accuracy)} m`}
           {showCoordinates ? ` · ${fix.coords.latitude.toFixed(6)}, ${fix.coords.longitude.toFixed(6)}` : ''}
         </Text>}
-        {showSearch && <Modal transparent animationType="slide" onRequestClose={() => setShowSearch(false)}>
-          <View style={styles.modalShade}><SafeAreaView style={[styles.options, outline]} edges={['bottom']}>
-          <View style={styles.row}><Text style={[styles.title, text]}>Filters</Text>{chip('Done', () => setShowSearch(false))}</View>
+        {showSearch && <PilotSheet title={e0 ? 'E0 Finder filters' : 'Fuel map filters'} onClose={() => setShowSearch(false)}>
+          <PilotAction label="Done" onPress={() => setShowSearch(false)} />
           <Text style={[styles.section, muted]}>Search radius</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
             {chip('My Location', () => changeSearch('gps'), { disabled: busy })}
@@ -187,18 +180,12 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
               {chip(name + ' · ' + count, () => { setBrand(name); setSelection(undefined); }, { selected: brand === name })}
             </View>)}
           </ScrollView>}
-          {!premium && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-            {generalFilters.map(option => <View key={option.id}>
-                {chip(option.label, () => { setFilter(option.id); setSelection(undefined); }, { selected: option.id === filter })}
-            </View>)}
-          </ScrollView>}
-          {!premium && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {!e0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
             {fuelChoices.map(choice => <View key={choice}>
               {chip(choice, () => { setFuel(choice); setSelection(undefined); }, { selected: fuel === choice })}
             </View>)}
           </ScrollView>}
-          </SafeAreaView></View>
-        </Modal>}
+        </PilotSheet>}
         {__DEV__ && showDiagnostics && origin && <View>
           <Text style={[styles.small, muted]}>
             {`Search origin: ${origin.latitude.toFixed(6)}, ${origin.longitude.toFixed(6)} · Rounded request: ${searchArea(origin)}`}
@@ -217,7 +204,7 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
             {!busy && chip('My Location', () => changeSearch('gps'))}
           </View>
         ) : <>
-          {hasStationMap && <StationMap center={mapCenter} overview={overview} coverage={coverage} active={mode === 'Map'}
+          {hasStationMap && <StationMap center={mapCenter} overview={previewIndia} coverage={overview ? coverage : undefined} active={mode === 'Map'}
             locationLabel={fix && !overview ? origin?.label : undefined} accuracy={simulated ? undefined : fix?.coords.accuracy}
             showDiagnostics={__DEV__ && showDiagnostics}
             radius={radius} stations={mapStations} selected={selected} onSelect={selectStation}
@@ -236,6 +223,9 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
             }
             renderItem={({ item }) => {
               const display = stationDisplay(item);
+              const listing = evidence.get(item.id);
+              const quote = listing && outletPriceQuotes(item.id, 'premium', pricesForOutlet(item))
+                .find(({ price }) => price.fuel === 'petrol' && e0ProductKey(price.productName) === listing.productKey);
               const description = !display.exact && display.secondary ? display.title + ', ' + display.secondary : display.title;
               return <View style={[styles.listItem, outline, item.id === selected?.id && { borderColor: colors.accent }]}>
                 <Pressable accessibilityRole="button"
@@ -246,9 +236,11 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
                   <Text style={accent}>{item.km.toFixed(2)} km · straight line</Text>
                   {!!display.secondary && <Text style={muted}>{display.secondary}</Text>}
                   {!display.exact && <Text style={[styles.small, muted]}>Exact outlet name not listed</Text>}
-                  {grade && <Text style={muted}>{evidence.get(item.id)?.length
-                    ? evidence.get(item.id)?.map(entry => entry.listedProduct ?? gradeName(entry.grade)).join(' · ')
-                    : 'Premium availability not confirmed'}</Text>}
+                  {listing && <>
+                    <Text style={text}>{listing.productName} · {quote ? formatRupees(quote.price.paisePerLitre) + '/L' : outletFreshnessLabels.unavailable}</Text>
+                    <Text style={[styles.small, muted]}>{quote ? outletFreshnessLabels[quote.freshness] + ' · ' : ''}
+                      Observed {observationDate(listing.observedAt)} · Confirm stock</Text>
+                  </>}
                 </Pressable>
                 {!hasStationMap && <AppButton label="Get Directions" variant="ghost" onPress={() => void directions(item)} />}
               </View>;
@@ -262,11 +254,12 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
         <View style={styles.row}>
           <View style={styles.location}>
             <Text accessibilityLiveRegion="polite" style={[styles.locationTitle, text]}>
-              {overview ? 'Published catalogue coverage' : busy ? 'Searching…' : result ? stations.length + ' ' + resultNoun + ' within ' + radius + ' km' : hasStationMap ? 'Fuel station map' : 'Fuel station list'}
+              {overview ? (e0 ? 'Choose an area to search' : 'Published catalogue coverage') : busy && !result ? 'Searching…' :
+                result ? stations.length + ' ' + resultNoun + ' within ' + radius + ' km' : hasStationMap ? 'Fuel station map' : 'Fuel station list'}
             </Text>
             {overview ? <Text style={muted}>{coverage
               ? `${coverage.total.toLocaleString('en-IN')} published records in ${coverage.shards} cells · darker areas have more listings`
-              : academic && !coverageUnavailable ? 'Loading catalogue coverage…' : 'Pan to a location and search the area.'}</Text>
+              : academic && !e0 && !coverageUnavailable ? 'Loading catalogue coverage…' : 'Pan to a location and search the area.'}</Text>
               : result && <Text style={muted}>{result.status}</Text>}
           </View>
           {hasStationMap && !overview && chip('Map', () => setMode('Map'), { selected: mode === 'Map' })}
@@ -282,54 +275,45 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
             {result.limited ? ' · Coverage may be incomplete' : ''}
           </Text>
         )}
+        {!overview && <CatalogueStatus sync={result?.catalogueSync} />}
         {selected && selectedDisplay && !showSearch && (
-          <Animated.View entering={reveal} exiting={dismiss} style={[styles.details, outline]}>
-            <View style={styles.row}>
-              <View style={styles.location}>
-                <Text style={[styles.detailTitle, text]} numberOfLines={2}>{selectedDisplay.title}</Text>
-                <Text style={[styles.small, accent]}>{selected.km.toFixed(2)} km · straight line
-                  {stationBrand(selected) ? ' · ' + stationBrand(selected) : ''}</Text>
-                {!!selectedDisplay.secondary && <Text style={[styles.small, muted]} numberOfLines={2}>{selectedDisplay.secondary}</Text>}
-                {!selectedDisplay.exact && <Text style={[styles.small, muted]}>Exact outlet name not listed</Text>}
-              </View>
-              {chip('Close', () => setSelection(undefined))}
-            </View>
-            {!showDetails && !!preview.length && <>
-              <View style={styles.pricePreview}>{preview.map(({ price }) => <View key={price.productClass} style={[styles.priceChip, { backgroundColor: colors.surfaceRaised }]}>
+          <PilotSheet title={selectedDisplay.title} onClose={() => setSelection(undefined)}>
+            <Text style={[styles.small, accent]}>{selected.km.toFixed(2)} km · straight line
+              {stationBrand(selected) ? ' · ' + stationBrand(selected) : ''}</Text>
+            {!!selectedDisplay.secondary && <Text style={[styles.small, muted]}>{selectedDisplay.secondary}</Text>}
+            {!selectedDisplay.exact && <Text style={[styles.small, muted]}>Exact outlet name not listed</Text>}
+            {!!preview.length && <View style={styles.pricePreview}>{preview.map(({ price, freshness }) =>
+              <View key={price.productName} style={[styles.priceChip, { backgroundColor: colors.surfaceRaised }]}>
                 <Text style={[styles.small, muted]}>{price.productName}</Text>
                 <Text style={[styles.locationTitle, text]}>{formatRupees(price.paisePerLitre)}/L</Text>
-              </View>)}</View>
-              <Text style={[styles.small, muted]}>Outlet observations
-                {preview[0].price.observedAt && ' · Checked ' + new Date(preview[0].price.observedAt)
-                  .toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })}
-                {' · Confirm at the pump'}
+                <Text style={[styles.small, muted]}>{outletFreshnessLabels[freshness]}</Text>
+                {price.observedAt && <Text style={[styles.small, muted]}>Observed {observationDate(price.observedAt)}</Text>}
+              </View>
+            )}</View>}
+            {!e0 && !!preview.length && <Text style={[styles.small, muted]}>Confirm the current price at the pump.</Text>}
+            {selectedEvidence && <View style={styles.evidence}>
+              <Text style={[styles.locationTitle, text]}>{selectedEvidence.productName}{!preview.length && ' · ' + outletFreshnessLabels.unavailable}</Text>
+              <Text style={[styles.small, muted]}>Outlet listing observed {observationDate(selectedEvidence.observedAt)}. Confirm the product and stock at the pump.</Text>
+              <Text accessibilityRole="link" style={[styles.small, accent]}
+                onPress={() => void Linking.openURL(selectedEvidence.outletUrl).catch(() => {})}>{selectedEvidence.outletSource}</Text>
+              <Text accessibilityRole="link" style={[styles.small, accent]}
+                onPress={() => void Linking.openURL(selectedEvidence.composition.url).catch(() => {})}>
+                Product composition · {observationDate(selectedEvidence.composition.date)} · Lok Sabha answer 782
               </Text>
-            </>}
-            {(showDetails || !preview.length) && <OutletPriceCard key={selected.id} station={selected} prices={allPrices} premiumFirst={premium}
-              onCityPrices={() => router.push({ pathname: '/fuel/prices', params: { view: 'reference' } })} />}
-            {showDetails && <ScrollView style={styles.metadata} nestedScrollEnabled persistentScrollbar>
+              {showDetails && <Text accessibilityRole="link" style={[styles.small, accent]}
+                onPress={() => void Linking.openURL(selectedEvidence.composition.copy).catch(() => {})}>
+                Read copy of the parliamentary answer
+              </Text>}
+            </View>}
+            {!e0 && (showDetails || !preview.length) && <OutletPriceCard key={selected.id} station={selected} prices={allPrices}
+              onCityPrices={() => {
+                setSelection(undefined);
+                router.push({ pathname: '/fuel/prices', params: { view: 'reference' } });
+              }} />}
+            {showDetails && <View style={styles.evidence}>
               <Text style={[styles.small, muted]}>{selected.latitude.toFixed(6)}, {selected.longitude.toFixed(6)}</Text>
-              {grade && !selectedEvidence.length && <Text style={muted}>Premium availability not confirmed · Ethanol content unknown</Text>}
-              {selectedEvidence.map(entry => (
-                <View key={entry.grade + '/' + entry.source.sourceRecordId + '/' + entry.availability} style={styles.evidence}>
-                  <Text style={[styles.locationTitle, text]}>{entry.listedProduct ?? gradeName(entry.grade)}</Text>
-                  <Text style={muted}>{entry.availability === 'listing' ? 'Outlet listing observation · Confirm stock'
-                    : entry.availability === 'community' ? 'Community reported — unverified' : 'Officially listed'}</Text>
-                  <Text style={muted}>{verifiedE0(entry) ? 'Verified E0 · ' + entry.composition?.scope + ' evidence' : 'Ethanol content unknown'}</Text>
-                  <Text style={[styles.small, muted]}>{entry.observedAt ? 'Observed ' + new Date(entry.observedAt).toLocaleDateString()
-                    : 'Verified date ' + (entry.source.verifiedOn ?? 'unavailable')}</Text>
-                  <Text accessibilityRole="link" style={[styles.small, accent]}
-                    onPress={() => void Linking.openURL(entry.source.url).catch(() => {})}>{entry.source.publisher}</Text>
-                  {entry.composition && verifiedE0(entry) && (
-                    <Text accessibilityRole="link" style={[styles.small, accent]}
-                      onPress={() => void Linking.openURL(entry.composition!.url).catch(() => {})}>
-                      Composition evidence · {entry.composition.verifiedOn}
-                    </Text>
-                  )}
-                </View>
-              ))}
               {!!selected.hours && <Text style={text}>Mapped hours · {selected.hours}</Text>}
-              {!!selected.fuels && <Text style={muted}>Reported fuels · {selected.fuels}. Confirm stock with the outlet.</Text>}
+              {!e0 && !!selected.fuels && <Text style={muted}>Reported fuels · {selected.fuels}. Confirm stock with the outlet.</Text>}
               {stationReferences(selected).map(reference => (
                 <Text key={reference.id} style={[styles.small, reference.osmRef ? accent : muted]}
                   accessibilityRole={reference.osmRef ? 'link' : undefined}
@@ -338,18 +322,18 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
                   {reference.omcOutlet ? ' · Outlet ' + reference.omcOutlet : ''}
                 </Text>
               ))}
-            </ScrollView>}
+            </View>}
             <View style={styles.actions}>
               {chip(showDetails ? 'Less detail' : 'Station details', () => setShowDetails(!showDetails), { selected: showDetails })}
               <View style={styles.location}><AppButton label="Get Directions" variant="secondary" onPress={() => void directions(selected)} /></View>
             </View>
-          </Animated.View>
+          </PilotSheet>
         )}
         <View style={styles.row}>
           {result?.source.includes('India Fuel Pumps') && <Text accessibilityRole="link" style={[styles.small, accent]}
             onPress={() => void Linking.openURL(INDIA_FUEL_PUMPS_SOURCE).catch(() => {})}>India Fuel Pumps · ForceGT</Text>}
-          {grade && <Text accessibilityRole="link" style={[styles.small, accent]}
-            onPress={() => router.push('/fuel/grades')}>Fuel-grade guide</Text>}
+          {e0 && <Text accessibilityRole="link" style={[styles.small, accent]}
+            onPress={() => void Linking.openURL(e0Composition.url).catch(() => {})}>E0 composition evidence</Text>}
           {result?.source.includes('Geoapify') && <Text accessibilityRole="link" style={[styles.small, accent]}
             onPress={() => void Linking.openURL('https://www.geoapify.com/').catch(() => {})}>Powered by Geoapify</Text>}
           <Text accessibilityRole="link" style={[styles.small, accent]}
@@ -365,20 +349,15 @@ export default function StationFinder({ premium = false }: { premium?: boolean }
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, paddingHorizontal: 12 },
-  header: { gap: 6, paddingBottom: 8 },
+  screen: { flex: 1, paddingHorizontal: 14, paddingTop: 6 },
+  header: { gap: 5, paddingBottom: 7 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  back: { justifyContent: 'center', minHeight: 44, paddingRight: 8 },
-  link: { fontSize: 16, fontWeight: '700' },
-  title: { flex: 1, fontSize: 20, fontWeight: '800' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   location: { flex: 1, minWidth: 0 },
   locationTitle: { fontSize: 15, fontWeight: '700' },
-  modalShade: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0007' },
-  options: { gap: 10, padding: 16, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   section: { fontSize: 12, fontWeight: '700' },
   filterRow: { flexDirection: 'row', gap: 6 },
-  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 11, borderWidth: 1 },
+  chip: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 11, borderWidth: 1 },
   chipText: { fontWeight: '700', fontSize: 13 },
   disabled: { opacity: 0.5 },
   content: { flex: 1, minHeight: 120 },
@@ -387,11 +366,8 @@ const styles = StyleSheet.create({
   listItem: { borderRadius: 12, borderWidth: 1, gap: 5, padding: 12 },
   footer: { gap: 4, paddingTop: 6, paddingBottom: 6 },
   small: { fontSize: 12, lineHeight: 16 },
-  details: { borderRadius: 16, borderWidth: 1, padding: 10, gap: 8 },
-  detailTitle: { fontSize: 16, fontWeight: '800' },
-  pricePreview: { flexDirection: 'row', gap: 6 },
-  priceChip: { flex: 1, paddingVertical: 5, paddingHorizontal: 7, borderRadius: 7 },
-  metadata: { maxHeight: 90 },
+  pricePreview: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  priceChip: { flex: 1, minWidth: 90, paddingVertical: 5, paddingHorizontal: 7, borderRadius: 7 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   evidence: { gap: 2, paddingTop: 8 },
 });
