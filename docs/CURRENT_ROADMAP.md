@@ -1,0 +1,29 @@
+# Current execution roadmap
+
+The signed Android Beta 0.1 is published. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals and the [README](../README.md) for verification status.
+
+| Phase | Implementation | Status | Contributor |
+| --- | --- | --- | --- |
+| [0 · Planning](PHASE0_RECONCILIATION.md) | Requirements, architecture, data design, and reconciliation with delivered code. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [1 · Garage](PHASE_1_3_AUDIT.md) | Vehicle profiles, selection, and SQLite storage. | ✅ | [legend-codes](https://github.com/legend-codes) |
+| [2 · Fuel tracking](PHASE_1_3_AUDIT.md) | Refill history, spending, and full-tank economy. | ✅ | [legend-codes](https://github.com/legend-codes) |
+| [3 · Maintenance](PHASE_1_3_AUDIT.md) | Service records, schedules, and due states. | ✅ | [MdUmairZ](https://github.com/MdUmairZ) |
+| [4A · Fuel Map](PHASE_4A_FUEL_STATION_DISCOVERY.md) | Nationwide exploration, nearby discovery, maps, and directions. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [4B · Indian Fuel Prices](PHASE_4B_INDIAN_FUEL_PRICES.md) | Source-attributed price observations, city references, and offline cache. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [4C · E0 Finder](PHASE_4C_PREMIUM_E0_FUEL_DISCOVERY.md) | Evidence-based fuel discovery with grade and outlet checks. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [5 · Ownership](PHASE_5_OWNERSHIP.md) | Document Wallet, expiry settings, expenses, and PDF/CSV exports. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [6 · OCR and Service Intelligence](PHASE_6_OCR_SERVICE_INTELLIGENCE.md) | Native OCR, editable receipt review, warranties, and repeat-repair rules. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Diagnose Android ANRs, verify reminders and device behavior, and evaluate public providers. | ❌ In progress | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8C · Stable release](#stable-release-gate) | Resolve release blockers and complete device, accessibility, privacy, and upgrade validation. | ❌ Pending | — |
+
+## Stable release gate
+
+- Confirm Android responsiveness, memory behavior, navigation, and motion on physical devices. Resolve reproducible ANRs.
+- Verify camera and GPS on physical Android hardware, notification delivery and tap navigation, iOS build and runtime, accessibility, and upgrade persistence.
+- Complete privacy and security review. Confirm data-source permissions, coverage, freshness, and attribution for the distributed configuration.
+- Configure and verify authorized production routing. Validate offline behavior and document any release restrictions.
+- Confirm package identity and signing continuity, then publish the stable build only when authorized.
+
+[Android Beta 0.1 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta) · [Phase 8B evidence and provider evaluation](PHASE_8B_ANDROID_BETA_REVIEW.md)

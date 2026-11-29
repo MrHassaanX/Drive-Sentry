@@ -1,6 +1,6 @@
 # Development roadmap
 
-> **Original Phase 0 schedule (13 November 2026).** Phases 1–3 have since produced code with a different scope. Use the [reconciliation](PHASE0_RECONCILIATION.md) and a fresh audit before planning more work; this is no longer an execution checklist.
+> **Historical Phase 0 plan (13 November 2026).** See the [current execution roadmap](CURRENT_ROADMAP.md) for delivered Phases 0–8 and remaining work. See the [Phase 0 reconciliation](PHASE0_RECONCILIATION.md) for changes from the original proposal.
 
 This sequence favors a working vertical slice within a few days. Phase numbers are task boundaries for future Codex sessions; Phase 0 is documentation only. No calendar promise assumes a particular developer speed. Re-estimate after each gate. Keep changes small enough to review and run on the Android Studio emulator.
 

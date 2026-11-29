@@ -18,3 +18,18 @@
 - For Windows native path limits, use a verified temporary drive mapping backed by a directory inside this workspace. Release the mapping in cleanup and retain failed build diagnostics in the workspace.
 - Preserve source, signed APKs, signing keys, credentials, and application data. Check ownership, active use, and reparse points before removing temporary artifacts. Leave personal and unidentified data alone.
 - Keep emulator data unless explicitly authorized to clear it. Start new phases only when requested.
+
+## Mandatory documentation maintenance
+
+Documentation maintenance is part of the definition of done.
+
+1. Read [README.md](README.md) and the [current roadmap](docs/CURRENT_ROADMAP.md) before implementing changes.
+2. Update the README when a feature, phase, release, dependency, verification result, or known limitation materially changes.
+3. Update the relevant phase documentation and the current roadmap.
+4. Preserve accurate contributor attribution and verify new credits against Git history.
+5. Distinguish implemented, verified, incomplete, and release-restricted functionality.
+6. Verify release and documentation links.
+7. Record test counts from the corresponding verification run and identify the checkpoint.
+8. Include relevant documentation in the same authorized commit as the implementation.
+9. Bring the README up to date before declaring a phase complete.
+10. Review the README before every authorized push and release.

@@ -20,7 +20,7 @@ Design research informed the layout and hierarchy. It did not supply assets or s
 
 ## Preservation
 
-SQLite stays at schema version 9. Saved-trip summaries read the existing waypoint labels and price assumptions to support the new itinerary cards. Phases 1–7 repositories, permissions, receipt recognition, notifications, attribution and release binaries continue to use the existing app infrastructure. The redesign is local for review. No release build or later phase is part of this checkpoint.
+SQLite stays at schema version 9. Saved-trip summaries read the existing waypoint labels and price assumptions to support the new itinerary cards. Phases 1–7 repositories, permissions, receipt recognition, notifications, attribution and release binaries continue to use the existing app infrastructure. The V2 redesign shipped in [Android Beta 0.1](ANDROID_BETA_0_1.md). The screenshots and tests below describe the development verification checkpoint.
 
 ## Fuel observations and refresh
 

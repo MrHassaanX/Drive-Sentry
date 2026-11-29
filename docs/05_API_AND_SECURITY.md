@@ -1,6 +1,6 @@
 # APIs, permissions, security, and offline behavior
 
-> **Original Phase 0 integration research (13 November 2026).** The checked-out app has no external API, map, OCR, or notification integration. Recheck provider terms and SDK compatibility before use. See the [reconciliation](PHASE0_RECONCILIATION.md).
+> **Historical Phase 0 integration research (13 November 2026).** The provider and permission proposals below predate implementation. See the [current architecture overview](../README.md), the [beta guide](ANDROID_BETA_0_1.md), and [data attribution](../THIRD_PARTY_NOTICES.md) for current behavior.
 
 Research checked on 13 November 2026. Provider terms, SDK support, quotas, and prices can change; recheck before implementation or a public release. “Verified” here means documentation confirms a capability, not that this project has run a live integration.
 
