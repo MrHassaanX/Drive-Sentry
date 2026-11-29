@@ -4,12 +4,21 @@
 
 Track refills, fuel spending and service due dates for each vehicle. Plan fuel stops across India and keep your garage records on the device.
 
-> [!IMPORTANT]
-> **Phase 4 milestone · 65% complete**
->
-> Phase 6 adds receipt review, component warranties and repeat-repair insights to the Document Wallet and Ownership Analytics. Features may be added, revised or dropped as ideas and testing shape the next milestone.
+## 📲 Android Beta 0.1
 
-## 🧰 What works today
+> [!IMPORTANT]
+> **The signed Android beta is available on GitHub.** This prerelease includes the redesigned interface, on-device receipt OCR, the Document Wallet, and Smart Trip Planner. It runs without Expo Go or Metro.
+
+[Download the Android APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.0-beta/DriveSentry-Beta-0.1.apk) · [SHA-256 checksum](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.0-beta/SHA256SUMS.txt) · [GitHub release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta) · [Installation and privacy guide](docs/ANDROID_BETA_0_1.md)
+
+| Known beta limitation | What to expect |
+| --- | --- |
+| **Performance** | Startup and navigation can stall on the Android emulator. Physical-device performance remains unverified. |
+| **Fuel prices and E0** | The public beta excludes restricted academic data. Outlet-price and E0 coverage are incomplete. Confirm availability and prices at the pump. |
+| **Routing** | Trip Planner uses demonstration routes. Live road routing is unavailable in this release. |
+| **Reminders** | Local notification delivery and tap navigation remain unverified in the standalone beta. |
+
+## 🧰 App features
 
 | Area | What you can do |
 | --- | --- |
@@ -42,7 +51,8 @@ Track refills, fuel spending and service due dates for each vehicle. Plan fuel s
 
 | Plan | What's next |
 | --- | --- |
-| **Release validation** | Run cross-platform device checks, especially iOS, and verify offline behavior, upgrades and accessibility. |
+| **Beta validation** | Investigate Android responsiveness, verify reminder delivery and tap navigation, and check upgrades, accessibility, and iOS runtime behavior. |
+| **Public data and routing** | Evaluate authorized fuel-price and E0 sources and a production routing provider. |
 | **Optional research** | Explore opt-in sync and investigate whether a suitable dataset can support a properly evaluated ML feature. |
 
 [Original roadmap and acceptance criteria](docs/06_DEVELOPMENT_ROADMAP.md)
@@ -65,6 +75,3 @@ For the Windows presentation, `./scripts/College-Demo.ps1 -UseWindowsLocation` o
 ## 📚 Project docs
 
 [Phase 0 design and reconciliation](docs/PHASE0_RECONCILIATION.md) · [Phases 1–3 verification](docs/PHASE_1_3_AUDIT.md) · [Fuel Assistant, providers and build profiles](docs/FUEL_ASSISTANT_V3.md) · [Data attribution](THIRD_PARTY_NOTICES.md) · [Contributor guide](AGENTS.md)
-# Android Beta 0.1
-
-See the [Android beta release notes](docs/ANDROID_BETA_0_1.md) for installation, privacy, and provider coverage.
