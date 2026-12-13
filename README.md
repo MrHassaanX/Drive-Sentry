@@ -4,28 +4,28 @@
 
 **A local-first vehicle companion for car and motorcycle owners in India.** DriveSentry is an academic project that brings refill history, running costs, maintenance, documents, and fuel-stop planning into one garage.
 
-[![Android prerelease](https://img.shields.io/badge/Android-Beta%200.1.1-15803d)](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.1-beta)
+[![Android prerelease](https://img.shields.io/badge/Android-Beta%200.2.0-15803d)](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta)
 [![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-111827)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)](tsconfig.json)
 [![MIT License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
-## 📲 Android Beta 0.1.1
+## 📲 Android Beta 0.2.0
 
 > [!IMPORTANT]
-> Beta 0.1 is published. The signed Beta 0.1.1 APK is built locally with on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. It is awaiting emulator installation verification and publication. Phase 8B optimization remains underway.
+> Beta 0.1 is published. Beta 0.2.0 is being packaged with on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. Phase 8B optimization remains underway.
 
 | Release detail | Value |
 | --- | --- |
-| Tag and version | `v0.1.1-beta` · Android version `0.1.1` · version code `2` |
+| Tag and version | `v0.2.0-beta` · Android version `0.2.0` · version code `3` |
 | Package | `com.drivesentry.beta` |
-| Artifact | Signed standalone APK built locally · ARM64 and x86_64 · 104,157,299 bytes · SHA-256 `259c52c01426e65b28f2afdfab2eb824b5144d1ee278082f5343ef285024c40d` |
-| Verification | APK signature verified with the existing Beta certificate. 143 automated tests, TypeScript, ESLint, Expo compatibility, and Android export passed at the source checkpoint. Standalone install and native PDF runtime verification are pending. |
+| Artifact | Signed standalone APK · ARM64 and x86_64 · artifact and checksum will be attached to the release |
+| Verification | 143 automated tests, TypeScript, ESLint, Expo compatibility, and Android export passed at the feature checkpoint. APK build and signature verification are being completed for version 0.2.0; standalone install and native PDF runtime remain unverified. |
 
-1. After publication, download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.1.1.apk -Algorithm SHA256`.
+1. After publication, download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.2.0.apk -Algorithm SHA256`.
 2. Open the APK on Android. If prompted, allow installation from the app that opened it, then install DriveSentry Beta.
 3. Open the beta from the launcher. It runs without Metro or Expo Go. Updating Beta 0.1 keeps its package identity and app storage; the academic and OCR development installations remain separate.
 
-[Download APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.1-beta/DriveSentry-Beta-0.1.1.apk) · [SHA256SUMS.txt](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.1-beta/SHA256SUMS.txt) · [GitHub release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.1-beta) · [Installation and privacy guide](docs/ANDROID_BETA_0_1_1.md)
+[Download APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.2.0-beta/DriveSentry-Beta-0.2.0.apk) · [SHA256SUMS.txt](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.2.0-beta/SHA256SUMS.txt) · [GitHub release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta) · [Installation and privacy guide](docs/ANDROID_BETA_0_2_0.md)
 
 ## 🧰 Features
 
@@ -94,7 +94,7 @@ Garage records, attachments, and saved trips stay in app-local storage. OCR runs
 | ❌ Device and UX | Android ANR diagnosis, responsiveness and animation optimization, notification delivery and tap navigation, physical Android and GPS, iOS build and runtime, and full accessibility testing. |
 | ❌ Distribution readiness | Privacy and security audit, authorized nationwide outlet-price and E0 coverage, production routing, and stable release. |
 
-[Beta 0.1.1 notes](docs/ANDROID_BETA_0_1_1.md) · [Previous Beta 0.1 notes](docs/ANDROID_BETA_0_1.md) · [V2 design verification](docs/PHASE_8A_V2.md) · [Phase 8B investigation](docs/PHASE_8B_ANDROID_BETA_REVIEW.md)
+[Beta 0.2.0 notes](docs/ANDROID_BETA_0_2_0.md) · [Previous Beta 0.1 notes](docs/ANDROID_BETA_0_1.md) · [V2 design verification](docs/PHASE_8A_V2.md) · [Phase 8B investigation](docs/PHASE_8B_ANDROID_BETA_REVIEW.md)
 
 ## ▶️ Local development
 

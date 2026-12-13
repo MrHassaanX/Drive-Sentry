@@ -13,13 +13,13 @@ module.exports = ({ config }) => {
     ...config,
     name: beta ? 'DriveSentry Beta' : ocrDevelopment ? 'DriveSentry OCR Dev' : academic ? 'DriveSentry V3' : config.name,
     scheme: beta ? 'drivesentry-beta' : ocrDevelopment ? 'drivesentry-ocr' : config.scheme,
-    version: beta ? '0.1.1' : '3.0.0',
+    version: beta ? '0.2.0' : '3.0.0',
     android: {
       ...config.android,
       package: beta ? 'com.drivesentry.beta' : ocrDevelopment ? 'com.drivesentry.ocrdev' : academic ? 'com.drivesentry.testing' : 'com.drivesentry.app',
-      versionCode: beta ? 2 : 3,
+      versionCode: 3,
     },
-    extra: { ...config.extra, buildProfile: profile, buildRevision: revision, androidBuild: beta ? 2 : 3, ...(beta ? { releaseChannel: 'Beta' } : {}) },
+    extra: { ...config.extra, buildProfile: profile, buildRevision: revision, androidBuild: 3, ...(beta ? { releaseChannel: 'Beta' } : {}) },
     plugins: config.plugins.map(plugin => plugin === 'expo-build-properties' && academic
       ? ['expo-build-properties', { android: {
         enableMinifyInReleaseBuilds: false,

@@ -1,6 +1,6 @@
-# DriveSentry Android Beta 0.1.1
+# DriveSentry Android Beta 0.2.0
 
-Beta 0.1.1 uses package `com.drivesentry.beta`, Android version `0.1.1`, and version code `2`. It is signed with the same protected beta identity as Beta 0.1 so Android can update the existing installation without removing its data.
+Beta 0.2.0 uses package `com.drivesentry.beta`, Android version `0.2.0`, and version code `3`. It is signed with the same protected beta identity as Beta 0.1 so Android can update the existing installation without removing its data.
 
 ## What changed
 
@@ -12,10 +12,10 @@ The beta still has no production road-routing provider. Notifications, tap navig
 
 ## Build checkpoint
 
-The local release APK was built from source checkpoint `e010344f5dccda239b1fd53c5328bc5731daac37`, signed with the existing Beta certificate (SHA-256 certificate fingerprint `aab462286723bad54aae773b882525bbb4a34e83231b071cab75c97cb68942c0`), and verified by Android `apksigner`. The APK is 104,157,299 bytes with SHA-256 `259c52c01426e65b28f2afdfab2eb824b5144d1ee278082f5343ef285024c40d`. The 143-test, TypeScript, ESLint, Expo compatibility and Android export checks passed at the source checkpoint. Emulator installation and native PDF runtime verification have not yet been completed for this build.
+The version 0.2.0 release build and its verification details will be recorded here after packaging. The 143-test, TypeScript, ESLint, Expo compatibility and Android export checks passed at the feature checkpoint. Emulator installation, native PDF runtime verification, and iOS build/runtime remain outstanding.
 
 ## Install and verify
 
-Download the signed APK from the [Beta 0.1.1 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.1-beta) and verify its SHA-256 using the attached `SHA256SUMS.txt`. Install over Beta 0.1 to retain its app-local records and documents. The release is a prerelease and remains subject to the limitations above.
+Download the signed APK from the [Beta 0.2.0 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta) and verify its SHA-256 using the attached `SHA256SUMS.txt`. Install over Beta 0.1 to retain its app-local records and documents. The release is a prerelease and remains subject to the limitations above.
 
 For a local Windows build, retain the protected signing identity under the ignored `.local/signing` directory and run `pwsh -File scripts/Build-CollegeDemo.ps1 -Beta` from the repository root.
