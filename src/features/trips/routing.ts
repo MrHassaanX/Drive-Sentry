@@ -230,5 +230,6 @@ export const tripRoutingProvider = configuredBase
   : unavailable;
 
 export function routingProviderForProfile(profile: unknown): RoutingProvider {
+  if (profile === 'stable') return unavailable;
   return configuredBase ? tripRoutingProvider : profile === 'academic-testing' ? academicRouting : unavailable;
 }

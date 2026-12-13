@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { usesFuelCatalogue } from './catalogueProfile.ts';
 import { pruneStationCache, readStationCache, writeStationCache } from './cache.ts';
 import { createGeoapifyClient, normalizeGeoapify } from './geoapify.ts';
 import { createIndiaFuelPumps, indiaFuelPumpsBrands, type CatalogueCacheState } from './indiaFuelPumps.ts';
@@ -39,7 +40,7 @@ export const prepareAcademicCorridor = (db: SQLiteDatabase, centres: readonly Po
 export const fetchAcademicCorridorCatalogue = (centres: readonly Point[], signal?: AbortSignal, db?: SQLiteDatabase) =>
   indiaFuelPumps.fetchCorridor(centres, signal, db);
 export const checkFuelCatalogue = (db: SQLiteDatabase, profile: unknown, refresh = false) =>
-  profile === 'academic-testing' || profile === 'beta' ? indiaFuelPumps.check(db, refresh) : Promise.resolve(undefined);
+  usesFuelCatalogue(profile) ? indiaFuelPumps.check(db, refresh) : Promise.resolve(undefined);
 
 export function savedCatalogueSync(saved: CatalogueCacheState | undefined, current?: CatalogueCacheState, offline = false) {
   const sync = current?.revision === saved?.revision ? current?.sync : saved?.sync;
@@ -151,6 +152,11 @@ async function searchCombined(db: SQLiteDatabase, origin: Point, radius: Radius,
         catalogueSync: catalogue.value.catalogueSync,
         status: catalogue.value.catalogueSync?.offline ? mapped.value.status + ' · Outlet observations offline' : mapped.value.status,
       };
+      // Keep map search usable while reporting which catalogue step failed.
+      const reason = catalogue.reason;
+      const detail = reason instanceof Error && /^(?:India Fuel Pumps|Unsupported India Fuel Pumps|Incomplete India Fuel Pumps|Invalid India Fuel Pumps)/.test(reason.message)
+        ? reason.message : 'Request or response unavailable.';
+      console.warn('ForceGT catalogue: ' + detail);
       return { ...mapped.value, status: mapped.value.status + ' · Outlet observations unavailable' };
     }
     if (catalogue.status === 'rejected') throw catalogue.reason;
@@ -180,18 +186,18 @@ const searchOpenMap: Search = (db, origin, radius, refresh) => {
   return searchWithProvider(db, origin, radius, !configured && withinIndiaBounds ? asiaOpenStreetMap : overpass, refresh);
 };
 const searchRelease = hasGeoapify ? searchMappedStations : searchOpenMap;
-const searchAcademicCatalogue: Search = (db, origin, radius, refresh) =>
+const searchCatalogueOnly: Search = (db, origin, radius, refresh) =>
   searchWithProvider(db, origin, radius, indiaFuelPumps, refresh);
-const searchAcademicNearby = createStationSearch(searchAcademicCatalogue,
+const searchCatalogueNearby = createStationSearch(searchCatalogueOnly,
 async (db, origin, radius, refresh) => {
   if (!hasGeoapify) return searchOpenMap(db, origin, radius, refresh);
   if (radius > 10) return searchWithProvider(db, origin, radius, geoapify, refresh);
   try { return await searchOpenMap(db, origin, radius, refresh); }
   catch { return searchWithProvider(db, origin, radius, geoapify, refresh); }
 });
-const searchAcademic: Search = (db, origin, radius, refresh) =>
-  (!hasGeoapify && radius > 10 ? searchAcademicCatalogue : searchAcademicNearby)(db, origin, radius, refresh);
+const searchCatalogue: Search = (db, origin, radius, refresh) =>
+  (!hasGeoapify && radius > 10 ? searchCatalogueOnly : searchCatalogueNearby)(db, origin, radius, refresh);
 
 export function searchForProfile(profile: unknown) {
-  return profile === 'academic-testing' || profile === 'beta' ? searchAcademic : searchRelease;
+  return usesFuelCatalogue(profile) ? searchCatalogue : searchRelease;
 }

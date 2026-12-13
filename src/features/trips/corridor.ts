@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { usesFuelCatalogue } from '../stations/catalogueProfile.ts';
 import { pruneStationCache, readStationCache, writeStationCache } from '../stations/cache.ts';
 import type { CatalogueCacheState, CatalogueSync } from '../stations/indiaFuelPumps.ts';
 import { stationBrand } from '../stations/brands.ts';
@@ -258,7 +259,7 @@ async function readSaved(db: SQLiteDatabase, key: string) {
 export async function searchTripCorridor(db: SQLiteDatabase, geometry: readonly Point[], radiusKm: CorridorRadius,
   profile: unknown, signal?: AbortSignal, refresh = false): Promise<CorridorResult> {
   const request = buildCorridorRequest(geometry, radiusKm);
-  const catalogueEnabled = profile === 'academic-testing' || profile === 'beta';
+  const catalogueEnabled = usesFuelCatalogue(profile);
   const key = cacheId(geometry, radiusKm, catalogueEnabled);
   const saved = await readSaved(db, key);
   if (signal?.aborted) throw Error('Station search cancelled.');

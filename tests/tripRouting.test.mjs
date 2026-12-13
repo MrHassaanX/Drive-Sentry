@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildOsrmRouteUrl, createOsrmRoutingProvider, googleMapsDirectionsUrl, isValidCoordinate,
-  MAX_ROUTE_WAYPOINTS, OSRM_DEMO_BASE_URL, parseOsrmResponse,
+  MAX_ROUTE_WAYPOINTS, OSRM_DEMO_BASE_URL, parseOsrmResponse, routingProviderForProfile,
 } from '../src/features/trips/routing.ts';
 
 const source = { provider: 'FOSSGIS OSRM academic demo', attribution: '© OpenStreetMap contributors', calculatedAt: '2026-11-28T12:00:00.000Z' };
@@ -124,4 +124,11 @@ test('Google Maps gets driving mode and every supported waypoint in travel order
   assert.equal(url.searchParams.get('destination'), '13.082700,80.270700');
   assert.equal(url.searchParams.get('waypoints'), '12.523900,76.895500|12.971600,77.594600');
   assert.throws(() => googleMapsDirectionsUrl([mysuru, mandya, bengaluru, chennai, mandya, mysuru]), /up to 3 intermediate stops/);
+});
+
+test('stable builds reject new route calculations without contacting a provider', async () => {
+  const provider = routingProviderForProfile('stable');
+  assert.equal(provider.name, 'Routing unavailable');
+  await assert.rejects(provider.route([{ latitude: 12, longitude: 76 }, { latitude: 13, longitude: 77 }]),
+    /no configured provider/);
 });

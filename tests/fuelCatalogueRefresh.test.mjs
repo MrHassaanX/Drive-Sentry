@@ -168,3 +168,42 @@ test('a changed route shard invalidates a fresh corridor while a failure retains
   assert.deepEqual(cached.candidates, updated.candidates);
   assert.match(cached.messages.at(-1), /Showing saved stations/);
 });
+
+test('a missing cached shard rechecks the manifest unconditionally and fetches its replacement once', async t => {
+  t.mock.method(Date, 'now', () => clock);
+  const requests = [];
+  let checks = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('index.json')) {
+      requests.push(['index', options.headers['If-None-Match']]);
+      checks++;
+      return Response.json(index([checks === 1 ? mysuruOld : mysuruNew], checks === 1 ? manifestTime : newerManifestTime), {
+        headers: { ETag: '"catalogue"' },
+      });
+    }
+    if (url.endsWith(mysuruOld.file)) {
+      requests.push('missing');
+      return new Response(null, { status: 404 });
+    }
+    requests.push('replacement');
+    return Response.json(outletShard(mysuruNew, 105));
+  });
+
+  const result = await searchWithProvider(database(), mysuru, 5, createIndiaFuelPumps(approved));
+  assert.deepEqual(requests, [['index', undefined], 'missing', ['index', undefined], 'replacement']);
+  assert.equal(pricesForOutlet(result.stations[0])[0].paisePerLitre, 10500);
+  assert.equal(result.catalogueSync.generatedAt, newerManifestTime);
+});
+
+test('an unchanged manifest does not cause a broken shard to be retried in the same search', async t => {
+  t.mock.method(Date, 'now', () => clock);
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const manifest = url.endsWith('index.json');
+    requests.push(manifest ? 'index' : 'missing');
+    return manifest ? Response.json(index([mysuruOld])) : new Response(null, { status: 404 });
+  });
+
+  await assert.rejects(searchWithProvider(database(), mysuru, 5, createIndiaFuelPumps(approved)), /shard HTTP 404/);
+  assert.deepEqual(requests, ['index', 'missing', 'index']);
+});

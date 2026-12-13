@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { AppState } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { checkFuelCatalogue } from './search';
+import { usesFuelCatalogue } from './catalogueProfile';
 
 const profile = Constants.expoConfig?.extra?.buildProfile;
 
@@ -11,7 +12,7 @@ export function FuelCatalogueRuntime() {
   const db = useSQLiteContext();
 
   useEffect(() => {
-    if (profile !== 'beta' && profile !== 'academic-testing') return;
+    if (!usesFuelCatalogue(profile)) return;
     let checking = false;
     const check = () => {
       if (checking || AppState.currentState !== 'active') return;

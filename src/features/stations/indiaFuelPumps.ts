@@ -21,6 +21,10 @@ export type CatalogueSync = { generatedAt: string; checkedAt: string; offline: b
 export type CatalogueCacheState = { revision: string; sync: CatalogueSync };
 const checkInterval = 24 * 60 * 60_000;
 const manualCheckInterval = 10_000;
+const shardRecoveryInterval = 60_000;
+class MissingCatalogueShard extends Error {
+  constructor() { super('India Fuel Pumps shard HTTP 404.'); }
+}
 export type CatalogueCoverage = { total: number; shards: number; cells: (Point & { count: number })[] };
 type Product = { name: string; fuel: PriceFuel; type: OutletFuelPrice['productClass']; paise: number | null };
 export type OutletListing = {
@@ -28,10 +32,10 @@ export type OutletListing = {
   capturedAt: string; retrievedAt: string; products: Product[];
 };
 
-// Use the public publisher snapshot for the scoped academic build. This adapter
+// Use the public publisher snapshot in enabled distribution profiles. This adapter
 // never polls the upstream oil-company websites or mobile app APIs.
-export function indiaFuelPumpsBrands(academicDemo: boolean): ReadonlySet<Brand> {
-  return new Set(academicDemo ? brands : []);
+export function indiaFuelPumpsBrands(catalogueEnabled: boolean): ReadonlySet<Brand> {
+  return new Set(catalogueEnabled ? brands : []);
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -199,6 +203,7 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
   let offline = false;
   let lastManualCheck = -Infinity;
   let pausedUntil = 0;
+  let lastShardRecovery = -Infinity;
   let queue = Promise.resolve();
   const files = new Map<string, Station[]>();
 
@@ -222,19 +227,23 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
       const response = await fetch(base + path, { headers, signal: controller.signal });
       if (response.status === 304 && (validator?.etag || validator?.lastModified)) return { unchanged: true as const };
       if (!response.ok) {
+        // Published files are named by content. A refresh can replace the
+        // manifest between our check and a shard request.
+        if (response.status === 404 && path.startsWith('shards/')) throw new MissingCatalogueShard();
         const retryAfter = response.headers.get('Retry-After');
         const retryMs = retryAfter && Number.isFinite(Number(retryAfter))
           ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter ?? '');
         const exhausted = response.headers.get('X-RateLimit-Remaining') === '0';
         const reset = exhausted ? Number(response.headers.get('X-RateLimit-Reset')) * 1000 : 0;
         pausedUntil = Math.max(Date.now() + 60000, retryMs || 0, reset || 0);
-        throw Error('India Fuel Pumps HTTP ' + response.status + '.');
+        throw Error('India Fuel Pumps ' + (path === 'index.json' ? 'index' : 'shard') + ' HTTP ' + response.status + '.');
       }
       return { unchanged: false as const, data: await response.json() as unknown,
         etag: response.headers.get('ETag') ?? undefined,
         lastModified: response.headers.get('Last-Modified') ?? undefined };
     } catch (error) {
       if (signal?.aborted) throw Error('Station search cancelled.');
+      if (error instanceof MissingCatalogueShard) throw error;
       pausedUntil = Math.max(pausedUntil, Date.now() + 60000);
       if (controller.signal.aborted) {
         throw Error(path === 'index.json' ? 'India Fuel Pumps index timed out.' : 'India Fuel Pumps shard timed out.');
@@ -268,15 +277,15 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
     } catch { /* An unreadable cache is replaced after a successful check. */ }
   }
 
-  async function loadManifest(refresh: boolean, signal?: AbortSignal, db?: SQLiteDatabase) {
+  async function loadManifest(refresh: boolean, signal?: AbortSignal, db?: SQLiteDatabase, recheck = false) {
     if (signal?.aborted) throw Error('Station search cancelled.');
     await restoreManifest(db);
     const now = Date.now();
     const manual = refresh && now - lastManualCheck >= manualCheckInterval;
-    if (!manifest || now - Date.parse(manifest.checkedAt) >= checkInterval || manual || (offline && now >= pausedUntil)) {
+    if (recheck || !manifest || now - Date.parse(manifest.checkedAt) >= checkInterval || manual || (offline && now >= pausedUntil)) {
       try {
         if (manual) lastManualCheck = now;
-        const result = await get('index.json', signal, manifest);
+        const result = await get('index.json', signal, recheck ? undefined : manifest);
         const checkedAt = new Date(Date.now()).toISOString();
         if (result.unchanged) {
           if (!manifest) throw Error('India Fuel Pumps returned no cached index.');
@@ -385,10 +394,22 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
     const [latitude, longitude] = area.split(',').map(Number);
     const origin = { latitude, longitude };
     if (!inCatalogueArea(area)) return { data: [], limited: false };
-    const index = await loadManifest(refresh, undefined, db);
-    const shards = indiaFuelShards(index.shards, origin, radius);
-    const result = await readShards(shards, station => distance(origin, station) <= radius + 0.8, undefined, db);
-    return { ...result, catalogue: cacheState(index, shards) };
+    let index = await loadManifest(refresh, undefined, db);
+    const select = (manifest: Manifest) => indiaFuelShards(manifest.shards, origin, radius);
+    const include = (station: Station) => distance(origin, station) <= radius + 0.8;
+    let shards = select(index);
+    try {
+      return { ...await readShards(shards, include, undefined, db), catalogue: cacheState(index, shards) };
+    } catch (error) {
+      if (!(error instanceof MissingCatalogueShard) || Date.now() - lastShardRecovery < shardRecoveryInterval) throw error;
+      lastShardRecovery = Date.now();
+      const replacement = await loadManifest(false, undefined, db, true);
+      const replacements = select(replacement);
+      if (cacheState(index, shards).revision === cacheState(replacement, replacements).revision) throw error;
+      index = replacement;
+      shards = replacements;
+      return { ...await readShards(shards, include, undefined, db), catalogue: cacheState(index, shards) };
+    }
   }
 
   return {

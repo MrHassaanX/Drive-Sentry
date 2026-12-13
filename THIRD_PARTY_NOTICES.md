@@ -31,7 +31,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## India Fuel Pumps
 
-The academic and beta builds retrieve geographically bounded outlet shards from the India Fuel Pumps dataset by ForceGT. The dataset repository publishes its own MIT license and source provenance. See the [dataset](https://github.com/ForceGT/india-fuel-pumps) and [original license](https://github.com/ForceGT/india-fuel-pumps/blob/main/LICENSE). Each outlet observation links to its original oil-company source and retains the repository's capture date. Data can be stale or wrong. Confirm prices and fuel availability at the pump.
+Academic, beta, and stable 1.0.1 builds retrieve geographically bounded outlet shards from the India Fuel Pumps dataset by ForceGT. The dataset repository publishes its own MIT license and source provenance. See the [dataset](https://github.com/ForceGT/india-fuel-pumps) and [original license](https://github.com/ForceGT/india-fuel-pumps/blob/main/LICENSE). Each outlet observation links to its original oil-company source and retains the repository's capture date. Data can be stale or wrong. Confirm prices and fuel availability at the pump.
 
 ```text
 MIT License

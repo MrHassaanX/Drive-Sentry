@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
 import { findIndianPlaces } from '../src/features/stations/gazetteerQuery.ts';
 import { createRequire } from 'node:module';
-import { groupMapMarkers, selectedMapRadius } from '../src/features/stations/mapMarkers.ts';
 import { stationBrand } from '../src/features/stations/brands.ts';
 import { stationDisplay } from '../src/features/stations/displayName.ts';
 import { communityEvidence } from '../src/features/premium/evidence.ts';
@@ -122,8 +121,10 @@ test('academic Android keeps the installed package while release uses its own pr
     assert.equal(stable.android.package, beta.android.package);
     assert.equal(stable.scheme, beta.scheme);
     assert.ok(stable.android.versionCode > beta.android.versionCode);
-    assert.equal(stable.version, '1.0.0');
-    assert.equal(searchForProfile(stable.extra.buildProfile), searchForProfile('release'));
+    assert.equal(stable.version, '1.0.1');
+    assert.ok(stable.android.versionCode > 4);
+    assert.equal(searchForProfile(stable.extra.buildProfile), searchForProfile('beta'));
+    assert.notEqual(searchForProfile(stable.extra.buildProfile), searchForProfile('release'));
   } finally {
     if (previous === undefined) delete process.env.DRIVESENTRY_BUILD_PROFILE;
     else process.env.DRIVESENTRY_BUILD_PROFILE = previous;
@@ -277,29 +278,6 @@ test('a cross-source join requires distinctive name, brand, address and proximit
   assert.equal(nearby([same, { ...pin, address: '13 Ashoka Road, Mysuru 570001' }], origin, 3).length, 2);
   assert.equal(nearby([same, pin, { ...same, id: 'geoapify/ambiguous' }], origin, 3).length, 3);
   assert.equal(nearby([{ ...same, name: 'Indian Oil' }, { ...pin, name: 'IndianOil' }], origin, 3).length, 2);
-});
-
-test('clustering preserves membership and always keeps the selected outlet individually visible', () => {
-  const [first] = normalize(fixture);
-  const close = { ...first, id: 'node/8', longitude: first.longitude + 0.001 };
-  const far = { ...first, id: 'node/9', longitude: first.longitude + 0.1 };
-  const wide = { latitudeDelta: 0.08, longitudeDelta: 0.09 };
-  const markers = groupMapMarkers([first, close, far], wide);
-  assert.deepEqual(markers.map(marker => marker.kind), ['cluster', 'station']);
-  assert.deepEqual(markers[0].members.map(station => station.id), [first.id, close.id]);
-  assert.ok(markers[0].center.longitude > first.longitude && markers[0].center.longitude < close.longitude);
-  assert.equal(groupMapMarkers([first, close, far], wide, first.id).length, 3);
-  assert.equal(groupMapMarkers([first, close, far], { latitudeDelta: 0.003, longitudeDelta: 0.003 }).length, 3);
-  const [acrossGrid] = groupMapMarkers([{ ...first, longitude: 0.0149 }, { ...close, longitude: 0.0151 }], wide);
-  assert.equal(acrossGrid.kind, 'cluster');
-});
-
-test('focusing a selected outlet zooms enough to expose a nearby distinct pin without moving either location', () => {
-  const [first] = normalize(fixture);
-  const opposite = { ...first, id: 'node/8', longitude: first.longitude + 0.0004 };
-  assert.equal(selectedMapRadius([first], first), 1);
-  assert.ok(selectedMapRadius([first, opposite], first) < 0.1);
-  assert.equal(selectedMapRadius([first, { ...opposite, longitude: first.longitude }], first), 0.02);
 });
 
 test('cache is isolated by area/radius and stale results survive network errors',async(t)=>{

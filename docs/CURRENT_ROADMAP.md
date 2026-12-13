@@ -1,6 +1,6 @@
 # Current execution roadmap
 
-[DriveSentry 1.0.0 for Android](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.0) is published. It upgrades the signed beta in place. In-app routing remains disabled. See the [Phase 8C release record](PHASE_8C_STABLE_RELEASE.md) for device coverage and remaining limitations. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
+[DriveSentry 1.0.1 for Android](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.1) restores the nationwide ForceGT outlet catalogue and improves insurance date recognition. It updates existing signed versions in place. In-app routing remains disabled. See the [Phase 8C release record](PHASE_8C_STABLE_RELEASE.md) for device coverage and remaining limitations. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
 
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@
 | [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Provider review, Android upgrade and tab smoke test, native PDF date scan, and document and warranty reminder delivery and tap navigation are verified on the emulator. The earlier ANR did not recur. Physical-device profiling and ANR follow-up are tracked in 8C. | ✅ Emulator scope complete | [MrHassaanX](https://github.com/MrHassaanX) |
-| [8C · Stable release](PHASE_8C_STABLE_RELEASE.md) | Signed Android 1.0.0 published after emulator upgrade and offline OCR checks. Physical-device and iOS validation remain unverified. | ✅ Android release published | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8C · Stable release](PHASE_8C_STABLE_RELEASE.md) | Signed Android 1.0.1 with nationwide outlet pricing, verified emulator upgrade, and offline OCR checks. Physical-device and iOS validation remain unverified. | ✅ Android release published | [MrHassaanX](https://github.com/MrHassaanX) |
 
 ## Remaining platform and provider validation
 

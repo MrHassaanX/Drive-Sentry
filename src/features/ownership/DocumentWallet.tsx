@@ -126,6 +126,35 @@ export default function DocumentWallet() {
       })().catch(() => setError('Could not finish deleting the document.')) },
     ]);
   }
+  async function scanDates(uri: string, replaceDates = false) {
+    if (!nativeOcrAvailable) {
+      setAttachmentStatus('Automatic date scanning requires the standalone app.');
+      return;
+    }
+    setBusy(true);
+    setAttachmentStatus('Scanning this document for start and expiry dates on this device…');
+    try {
+      const text = await recognizeText(uri);
+      const dates = parseDocumentDates(text, new Date().toISOString().slice(0, 10));
+      setEditor(current => current && { ...current, draft: {
+        ...current.draft,
+        issued_on: dates.issuedOn && (replaceDates || !current.draft.issued_on) ? dates.issuedOn : current.draft.issued_on,
+        expires_on: dates.expiresOn && (replaceDates || !current.draft.expires_on) ? dates.expiresOn : current.draft.expires_on,
+      } });
+      const detected = [
+        dates.issuedOn && `start or issue ${dates.issuedOn}`,
+        dates.expiresOn && `expiry ${dates.expiresOn}`,
+      ].filter(Boolean);
+      setAttachmentStatus(detected.length
+        ? `Detected ${detected.join(' and ')}. Check the date fields against the document before saving.`
+        : dates.candidates.length
+          ? 'Dates were found, but their purpose was unclear. Check the document and enter the dates.'
+          : 'No clear date was found. Enter dates manually after checking the document.');
+    } catch (cause) {
+      setAttachmentStatus(cause instanceof Error ? cause.message : 'Could not scan this attachment. Enter the dates manually.');
+    } finally { setBusy(false); }
+  }
+
   async function open(name: string) {
     try {
       const file = walletFile(name);
@@ -157,7 +186,7 @@ export default function DocumentWallet() {
       <TextField label="Title" value={draft.title} maxLength={100} onChangeText={v => update('title', v)} />
       <ChoiceField label="Belongs to" value={draft.vehicle_id === null ? 'owner' : String(draft.vehicle_id)} options={owners} onChange={v => update('vehicle_id', v === 'owner' ? null : Number(v))} />
       <ChoiceField label="Category" value={draft.category} options={documentCategories.map(value => ({ value, label: value }))} onChange={v => update('category', v)} />
-      <DateField label="Issue date (YYYY-MM-DD, optional)" value={draft.issued_on ?? ''} onChangeText={v => update('issued_on', v.trim() || null)} />
+      <DateField label="Start or issue date (YYYY-MM-DD, optional)" value={draft.issued_on ?? ''} onChangeText={v => update('issued_on', v.trim() || null)} />
       <DateField label="Expiry date (YYYY-MM-DD, optional)" value={draft.expires_on ?? ''} onChangeText={v => update('expires_on', v.trim() || null)} />
       <AppButton label={optional ? 'Hide optional details' : 'Optional details'} variant="secondary" onPress={() => setOptional(value => !value)} />
       {optional && <>
@@ -169,23 +198,10 @@ export default function DocumentWallet() {
         if (!file) return;
         setAsset(file);
         setAttachmentStatus('');
-        if (!nativeOcrAvailable) { setAttachmentStatus('Automatic date scanning requires the standalone app.'); return; }
-        setBusy(true);
-        setAttachmentStatus('Scanning this document for issue and expiry dates on this device…');
-        try {
-          const text = await recognizeText(file.uri);
-          const dates = parseDocumentDates(text, new Date().toISOString().slice(0, 10));
-          if (dates.issuedOn) update('issued_on', dates.issuedOn);
-          if (dates.expiresOn) update('expires_on', dates.expiresOn);
-          setAttachmentStatus(dates.expiresOn
-            ? `Detected expiry ${dates.expiresOn}. Check it against the document before saving.`
-            : dates.candidates.length
-              ? 'Dates were found, but no expiry label was clear. Enter the expiry date after checking the document.'
-              : 'No clear date was found. Enter dates manually after checking the document.');
-        } catch (cause) {
-          setAttachmentStatus(cause instanceof Error ? cause.message : 'Could not scan this image. Enter dates manually.');
-        } finally { setBusy(false); }
+        await scanDates(file.uri, true);
       })().catch(() => setError('Could not open the document picker.'))} />
+      {!asset && draft.attachment && <AppButton label="Scan saved attachment for dates" variant="secondary" disabled={busy}
+        onPress={() => { if (draft.attachment) void scanDates(walletFile(draft.attachment).uri); }} />}
       {attachmentStatus ? <InlineMessage>{attachmentStatus}</InlineMessage> : null}
       {asset || draft.attachment ? <AppButton label={asset ? 'Discard pending attachment' : 'Remove attachment'} variant="ghost" disabled={busy} onPress={() => asset ? setAsset(undefined) : update('attachment', null)} /> : null}
 
