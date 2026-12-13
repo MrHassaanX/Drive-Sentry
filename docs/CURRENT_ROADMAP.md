@@ -1,6 +1,6 @@
 # Current execution roadmap
 
-The signed Android Beta 0.1 is published. Beta 0.2.0 packages PDF date scanning, the foreground daily fuel-catalogue refresh, and updated iconography; build and publication status are recorded in the [README](../README.md). Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
+The signed Android Beta 0.2.0 prerelease (`v0.2.0-beta`) is published. It packages PDF date scanning, the foreground daily fuel-catalogue refresh, and updated iconography. APK verification and remaining device limitations are recorded in the [README](../README.md) and [Beta 0.2.0 release notes](ANDROID_BETA_0_2_0.md). Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
 
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |
@@ -26,4 +26,4 @@ The signed Android Beta 0.1 is published. Beta 0.2.0 packages PDF date scanning,
 - Configure and verify authorized production routing. Validate offline behavior and document any release restrictions.
 - Confirm package identity and signing continuity, then publish the stable build only when authorized.
 
-[Android Beta 0.1 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta) · [Phase 8B evidence and provider evaluation](PHASE_8B_ANDROID_BETA_REVIEW.md)
+[Android Beta 0.2.0 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta) · [Previous Beta 0.1 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta) · [Phase 8B evidence and provider evaluation](PHASE_8B_ANDROID_BETA_REVIEW.md)

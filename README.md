@@ -12,7 +12,7 @@
 ## 📲 Android Beta 0.2.0
 
 > [!IMPORTANT]
-> Beta 0.1 is published. The signed Beta 0.2.0 APK is built locally with on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. Emulator installation verification and GitHub publication remain pending. Phase 8B optimization remains underway.
+> **Beta 0.2.0 is published as the prerelease `v0.2.0-beta`.** It adds on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. Phase 8B optimization remains underway.
 
 | Release detail | Value |
 | --- | --- |
@@ -21,7 +21,7 @@
 | Artifact | Signed standalone APK · ARM64 and x86_64 · 104,157,299 bytes · SHA-256 `3544e62b0b375d309d5c47d340b28ae5edc23fb27f72e1858120943f18f5f833` |
 | Verification | APK signature, package `com.drivesentry.beta`, version `0.2.0` / code `3`, and ARM64/x86_64 metadata verified. 143 automated tests, TypeScript, ESLint, Expo compatibility, and Android export passed. Emulator installation and native PDF runtime remain unverified. |
 
-1. After publication, download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.2.0.apk -Algorithm SHA256`.
+1. Download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.2.0.apk -Algorithm SHA256`.
 2. Open the APK on Android. If prompted, allow installation from the app that opened it, then install DriveSentry Beta.
 3. Open the beta from the launcher. It runs without Metro or Expo Go. Updating Beta 0.1 keeps its package identity and app storage; the academic and OCR development installations remain separate.
 
@@ -90,7 +90,8 @@ Garage records, attachments, and saved trips stay in app-local storage. OCR runs
 | ✅ Image workflows | Offline native ML Kit recognition, gallery scanning, and virtual camera capture into receipt review. |
 | ✅ Storage | Vehicle, fuel, and service records persisted. Wallet record and attachment preview reopened after a cold app restart. |
 | ✅ Analytics and UI | Ownership Analytics, PDF and CSV export in development verification, and V2 light and dark theme checks. |
-| ✅ Automated checkpoint | 137 tests passed at the beta checkpoint, along with TypeScript, ESLint, and Android JavaScript export. |
+| ✅ Beta 0.1 emulator checkpoint | Signed standalone app launch, image workflows, persistence, and UI checks were verified as recorded above. |
+| ✅ Beta 0.2 release checks | 143 automated tests, TypeScript, ESLint, Expo compatibility, Android JavaScript export, APK signature, package/version metadata, and ARM64/x86_64 metadata passed. This exact APK has not been installed; native PDF runtime remains unverified. |
 | ❌ Device and UX | Android ANR diagnosis, responsiveness and animation optimization, notification delivery and tap navigation, physical Android and GPS, iOS build and runtime, and full accessibility testing. |
 | ❌ Distribution readiness | Privacy and security audit, authorized nationwide outlet-price and E0 coverage, production routing, and stable release. |
 
