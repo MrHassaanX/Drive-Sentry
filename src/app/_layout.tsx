@@ -15,6 +15,7 @@ import { AppButton } from '../components/ui';
 import { useAppTheme } from '../hooks/useAppTheme';
 import OwnershipRuntime from '../features/ownership/OwnershipRuntime';
 import { cleanWalletFiles } from '../features/ownership/files';
+import { FuelCatalogueRuntime } from '../features/stations/FuelCatalogueRuntime';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -60,6 +61,7 @@ export default function RootLayout() {
           <SelectedVehicleProvider>
             <ReadySurface />
             <OwnershipRuntime />
+            <FuelCatalogueRuntime />
             <StatusBar style={dark ? 'light' : 'dark'} />
             <Animated.View style={{ flex: 1 }} entering={reduceMotion ? undefined : FadeIn.duration(240)}>
             <Stack screenOptions={{

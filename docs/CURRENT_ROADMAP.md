@@ -1,6 +1,6 @@
 # Current execution roadmap
 
-The signed Android Beta 0.1 is published. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals and the [README](../README.md) for verification status.
+The signed Android Beta 0.1 is published; Beta 0.1.1 is being prepared. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals and the [README](../README.md) for verification status.
 
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |
@@ -15,7 +15,7 @@ The signed Android Beta 0.1 is published. Completed phases indicate implemented 
 | [6 · OCR and Service Intelligence](PHASE_6_OCR_SERVICE_INTELLIGENCE.md) | Native OCR, editable receipt review, warranties, and repeat-repair rules. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
-| [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Diagnose Android ANRs, verify reminders and device behavior, and evaluate public providers. | ❌ In progress | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Diagnose Android ANRs, verify reminders and device behavior, evaluate public providers, scan document image/PDF dates on device, and refresh the attributed ForceGT catalogue daily when the beta is active. | ❌ In progress | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8C · Stable release](#stable-release-gate) | Resolve release blockers and complete device, accessibility, privacy, and upgrade validation. | ❌ Pending | — |
 
 ## Stable release gate

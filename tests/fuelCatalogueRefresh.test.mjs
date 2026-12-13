@@ -64,7 +64,7 @@ test('a changed manifest invalidates just areas with different shard filenames',
   await searchWithProvider(db, bengaluru, 5, provider);
   assert.deepEqual(requests, [['manifest', undefined], mysuruOld.file, bengaluruOld.file]);
 
-  now += 16 * 60_000;
+  now += 25 * 60 * 60_000;
   current = index([mysuruOld, bengaluruNew], newerManifestTime);
   const untouched = await searchWithProvider(db, mysuru, 5, provider);
   const updated = await searchWithProvider(db, bengaluru, 5, provider);
@@ -94,7 +94,7 @@ test('a cold provider conditionally revalidates its saved manifest and keeps unc
   });
   const db = database();
   const first = await searchWithProvider(db, mysuru, 5, createIndiaFuelPumps(approved));
-  now += 16 * 60_000;
+  now += 25 * 60 * 60_000;
   const reopened = createIndiaFuelPumps(approved);
   const unchanged = await searchWithProvider(db, mysuru, 5, reopened);
   const nearby = await searchWithProvider(db, { ...mysuru, latitude: mysuru.latitude + 0.02 }, 5, reopened);
@@ -116,7 +116,7 @@ test('offline on restart preserves observation and last successful sync dates', 
     : Response.json(outletShard(mysuruOld, 101)));
   const db = database();
   const first = await searchWithProvider(db, mysuru, 5, createIndiaFuelPumps(approved));
-  now += 16 * 60_000;
+  now += 25 * 60 * 60_000;
   request.mock.mockImplementation(async () => { throw new TypeError('Network offline'); });
   const reopened = createIndiaFuelPumps(approved);
   const offline = await searchWithProvider(db, mysuru, 5, reopened);
@@ -153,14 +153,14 @@ test('a changed route shard invalidates a fresh corridor while a failure retains
   await searchTripCorridor(db, route, 3, 'academic-testing');
   assert.deepEqual(requests, ['manifest', 'map', mysuruOld.file]);
 
-  now += 16 * 60_000;
+  now += 25 * 60 * 60_000;
   activeShard = mysuruNew;
   const updated = await searchTripCorridor(db, route, 3, 'academic-testing');
   assert.deepEqual(requests.slice(3), ['manifest', 'map', mysuruNew.file]);
   assert.equal(pricesForOutlet(updated.candidates[0].station)[0].paisePerLitre, 10300);
   assert.equal(updated.catalogueSync.generatedAt, newerManifestTime);
 
-  now += 16 * 60_000;
+  now += 25 * 60 * 60_000;
   failing = true;
   const cached = await searchTripCorridor(db, route, 3, 'academic-testing');
   assert.deepEqual(requests.slice(6), ['manifest']);

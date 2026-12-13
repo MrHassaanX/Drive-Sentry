@@ -1,6 +1,6 @@
 
 import { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { VehicleHero } from '../../components/VehicleHero';
@@ -72,7 +72,10 @@ function HomeDashboard() {
   const separator = <View style={[styles.separator, { backgroundColor: colors.border }]} />;
 
   return <PilotScreen tab>
-    <PilotHeader title="DriveSentry" subtitle="Your vehicle, your journey" action={<PilotIconButton label="Reminders" icon="bell" onPress={() => setSheet('reminders')} />} />
+    <PilotHeader title="DriveSentry" subtitle="Your vehicle, your journey" action={<View style={styles.brandActions}>
+      <Image source={require('../../../assets/images/icon.png')} accessibilityLabel="DriveSentry shield and vehicle logo" style={styles.brandMark} />
+      <PilotIconButton label="Reminders" icon="bell" onPress={() => setSheet('reminders')} />
+    </View>} />
     {error && <><InlineMessage tone="error">{error}</InlineMessage><PilotAction label="Try again" secondary onPress={() => void refresh()} /></>}
     {vehicle ? <VehicleHero vehicle={vehicle}
       onSwitch={() => setSheet('vehicles')}
@@ -168,6 +171,8 @@ function HomeDashboard() {
 }
 
 const styles = StyleSheet.create({
+  brandActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandMark: { width: 38, height: 38, borderRadius: 10 },
   group: { gap: pilotSpace.sm },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: pilotSpace.sm },
   stat: { flex: 1, minWidth: 130 },

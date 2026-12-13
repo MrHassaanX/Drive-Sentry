@@ -258,13 +258,13 @@ async function readSaved(db: SQLiteDatabase, key: string) {
 export async function searchTripCorridor(db: SQLiteDatabase, geometry: readonly Point[], radiusKm: CorridorRadius,
   profile: unknown, signal?: AbortSignal, refresh = false): Promise<CorridorResult> {
   const request = buildCorridorRequest(geometry, radiusKm);
-  const academic = profile === 'academic-testing';
-  const key = cacheId(geometry, radiusKm, academic);
+  const catalogueEnabled = profile === 'academic-testing' || profile === 'beta';
+  const key = cacheId(geometry, radiusKm, catalogueEnabled);
   const saved = await readSaved(db, key);
   if (signal?.aborted) throw Error('Station search cancelled.');
   let catalogue: CatalogueCacheState | undefined;
   let catalogueUnavailable = false;
-  if (academic) {
+  if (catalogueEnabled) {
     try { catalogue = await prepareAcademicCorridor(db, request.centres, refresh, signal); }
     catch (error) {
       if (signal?.aborted) throw error;
@@ -278,7 +278,7 @@ export async function searchTripCorridor(db: SQLiteDatabase, geometry: readonly 
       catalogueSync: savedCatalogueSync(saved.result.catalogue, catalogue, true) ?? catalogue?.sync,
     };
   }
-  const matchingRevision = !academic ? !refresh : catalogue?.revision === saved?.result.catalogue?.revision;
+  const matchingRevision = !catalogueEnabled ? !refresh : catalogue?.revision === saved?.result.catalogue?.revision;
   if (saved && matchingRevision && (saved.result.partial ? Date.now() - Date.parse(saved.fetched) < 60_000 : fresh(saved.fetched))) {
     return {
       ...saved.result, messages: [...saved.result.messages, 'Previously retrieved station results.'],
@@ -292,7 +292,7 @@ export async function searchTripCorridor(db: SQLiteDatabase, geometry: readonly 
       return { ...result, data, partial: data.length >= maxMappedStations, catalogue: undefined };
     }));
   }
-  if (academic && !catalogueUnavailable) lookups.push(fetchAcademicCorridorCatalogue(request.centres, signal, db));
+  if (catalogueEnabled && !catalogueUnavailable) lookups.push(fetchAcademicCorridorCatalogue(request.centres, signal, db));
   const results = await Promise.allSettled(lookups);
   if (signal?.aborted) throw Error('Station search cancelled.');
   const fetched = new Date(Date.now()).toISOString();

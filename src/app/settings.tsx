@@ -34,7 +34,7 @@ function SettingsContent({ initial }: { initial?: string }) {
       {section === 'appearance' ? <PilotText>DriveSentry follows your device appearance. To switch themes, change your device’s light or dark mode.</PilotText> :
         section === 'reminders' ? <ReminderSettings /> : section === 'privacy' ?
           <PilotText>Your vehicles, refills, documents and service records are saved on this device. Online search and routing contact the listed providers when requested.</PilotText> :
-          <><PilotText kind="label">{config?.extra?.buildProfile === 'academic-testing' ? 'College Demo · Academic testing' : 'DriveSentry · Release profile'}</PilotText>
+          <><PilotText kind="label">{config?.extra?.buildProfile === 'academic-testing' ? 'College Demo · Academic testing' : config?.extra?.buildProfile === 'beta' ? 'DriveSentry Beta · public data' : 'DriveSentry · Release profile'}</PilotText>
             <PilotText tone="muted">Version {config?.version ?? 'unknown'} · Build {config?.extra?.androidBuild ?? 'unknown'} · {config?.extra?.buildRevision ?? 'local'}</PilotText></>}
     </PilotSheet>}
   </PilotScreen>;

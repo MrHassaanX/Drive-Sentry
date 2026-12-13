@@ -4,28 +4,28 @@
 
 **A local-first vehicle companion for car and motorcycle owners in India.** DriveSentry is an academic project that brings refill history, running costs, maintenance, documents, and fuel-stop planning into one garage.
 
-[![Android prerelease](https://img.shields.io/badge/Android-Beta%200.1-15803d)](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta)
+[![Android prerelease](https://img.shields.io/badge/Android-Beta%200.1.1-15803d)](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.1-beta)
 [![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-111827)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)](tsconfig.json)
 [![MIT License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
-## 📲 Android Beta 0.1
+## 📲 Android Beta 0.1.1
 
 > [!IMPORTANT]
-> Phase 8A V2 is implemented and the signed Android beta is published. Phase 8B testing and optimization is underway. The stable release is pending.
+> Beta 0.1 is published. Beta 0.1.1 is being prepared with on-device PDF date scanning, the daily ForceGT catalogue check for public beta, and the updated DriveSentry icon. Phase 8B optimization remains underway.
 
 | Release detail | Value |
 | --- | --- |
-| Tag and version | `v0.1.0-beta` · Android version `0.1.0` · version code `1` |
+| Tag and version | `v0.1.1-beta` · Android version `0.1.1` · version code `2` (upcoming) |
 | Package | `com.drivesentry.beta` |
-| Artifact | Signed standalone APK · ARM64 and x86_64 · 102.36 MB |
-| Beta checkpoint | 137 automated tests passed · native offline ML Kit OCR verified on the Android emulator |
+| Artifact | Signed standalone APK · ARM64 and x86_64 · size and checksum published with the release |
+| Verification | 143 automated tests passed at the current source checkpoint. PDF native scanning and the Beta 0.1.1 APK are pending build and emulator verification. |
 
-1. Download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.1.apk -Algorithm SHA256`.
+1. After publication, download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.1.1.apk -Algorithm SHA256`.
 2. Open the APK on Android. If prompted, allow installation from the app that opened it, then install DriveSentry Beta.
-3. Open the beta from the launcher. It runs without Metro or Expo Go. The beta has separate app storage from the academic and OCR development installations.
+3. Open the beta from the launcher. It runs without Metro or Expo Go. Updating Beta 0.1 keeps its package identity and app storage; the academic and OCR development installations remain separate.
 
-[Download APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.0-beta/DriveSentry-Beta-0.1.apk) · [SHA256SUMS.txt](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.0-beta/SHA256SUMS.txt) · [GitHub release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta) · [Installation and privacy guide](docs/ANDROID_BETA_0_1.md)
+[Download APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.1-beta/DriveSentry-Beta-0.1.1.apk) · [SHA256SUMS.txt](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.1.1-beta/SHA256SUMS.txt) · [GitHub release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.1-beta) · [Installation and privacy guide](docs/ANDROID_BETA_0_1_1.md)
 
 ## 🧰 Features
 
@@ -37,7 +37,7 @@
 | **Fuel Map** | Find mapped stations near a location or search Indian cities, villages, and PIN codes. Use map and list views and open external directions. Coverage varies by data source. |
 | **Indian Fuel Prices** | Review dated PPAC-backed city references and outlet observations where supported by the build and available data. |
 | **E0 Finder** | Explore outlets with separately sourced grade-composition and outlet evidence. Confirm current grade availability at the pump. |
-| **Document Wallet** | Save documents and attachments, view expiry warnings, and configure local reminders. |
+| **Document Wallet** | Save image or PDF documents, view expiry warnings, and configure local reminders. On-device OCR scans supported image and PDF pages, suggesting clearly labelled issue and expiry dates for review. |
 | **Ownership Analytics** | Review fuel, service, and other expenses in charts and export vehicle-specific PDF or CSV reports. |
 | **Receipt and service intelligence** | Import receipt images, review OCR fields before saving, reopen linked originals, track warranties, and flag possible repeat repairs. |
 | **Smart Trip Planner** | Plan multi-stop trips, estimate fuel use and cost, discover corridor stations where routing is enabled, and reopen saved trips offline. |
@@ -45,10 +45,11 @@
 
 ## ⚠️ Public beta limits
 
-- **Coverage.** The public build disables academic ForceGT data. Station coverage depends on usable map sources, city prices are regional references, and evidence-backed E0 results may be sparse or empty.
+- **Coverage.** The upcoming beta checks the ForceGT outlet catalogue on app startup/resume, at most once per day while the app is active, and retains source-reported capture dates. A check is not guaranteed while the app is closed. Data can be stale or incorrect. City reference prices remain regional references, and evidence-backed E0 results may be sparse or empty. Confirm availability and prices with the outlet.
 - **Routing.** Demonstration routing is disabled in the public build. Creating new road routes requires an authorized provider. Saved-trip access and external station directions are separate workflows.
 - **Responsiveness.** Android recorded an app-not-responding event during emulator verification. Root cause, physical-device performance, and animation smoothness remain open.
 - **Reminders and platforms.** Notification delivery and tap navigation remain unverified in the standalone beta. Physical GPS, physical Android devices, and iOS build and runtime still need verification.
+- **Document date scanning.** The upcoming native build scans image attachments and PDFs of up to 12 pages for labelled issue and expiry dates. Android is the target for this beta build; iOS build/runtime remains unverified. Suggestions can be incomplete or wrong. Check them against the source before saving.
 
 ## 🏗️ Architecture and privacy
 
@@ -93,7 +94,7 @@ Garage records, attachments, and saved trips stay in app-local storage. OCR runs
 | ❌ Device and UX | Android ANR diagnosis, responsiveness and animation optimization, notification delivery and tap navigation, physical Android and GPS, iOS build and runtime, and full accessibility testing. |
 | ❌ Distribution readiness | Privacy and security audit, authorized nationwide outlet-price and E0 coverage, production routing, and stable release. |
 
-[Android beta verification](docs/ANDROID_BETA_0_1.md) · [V2 design verification](docs/PHASE_8A_V2.md) · [Phase 8B investigation](docs/PHASE_8B_ANDROID_BETA_REVIEW.md)
+[Beta 0.1.1 notes](docs/ANDROID_BETA_0_1_1.md) · [Previous Beta 0.1 notes](docs/ANDROID_BETA_0_1.md) · [V2 design verification](docs/PHASE_8A_V2.md) · [Phase 8B investigation](docs/PHASE_8B_ANDROID_BETA_REVIEW.md)
 
 ## ▶️ Local development
 

@@ -37,9 +37,11 @@ export async function validateReceiptImage(uri: string, name: string) {
   return file;
 }
 
-export async function recognizeReceipt(uri: string) {
+export async function recognizeText(uri: string) {
   if (!engine) throw Error('On-device OCR is available in the DriveSentry native build. You can review and save manually here.');
   const text = (await engine.recognize(uri)).trim();
   if (!text) throw Error('No readable text was found. Try a sharper image or enter the details manually.');
   return text.slice(0, 24_000);
 }
+
+export const recognizeReceipt = recognizeText;

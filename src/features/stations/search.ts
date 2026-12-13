@@ -39,7 +39,7 @@ export const prepareAcademicCorridor = (db: SQLiteDatabase, centres: readonly Po
 export const fetchAcademicCorridorCatalogue = (centres: readonly Point[], signal?: AbortSignal, db?: SQLiteDatabase) =>
   indiaFuelPumps.fetchCorridor(centres, signal, db);
 export const checkFuelCatalogue = (db: SQLiteDatabase, profile: unknown, refresh = false) =>
-  profile === 'academic-testing' ? indiaFuelPumps.check(db, refresh) : Promise.resolve(undefined);
+  profile === 'academic-testing' || profile === 'beta' ? indiaFuelPumps.check(db, refresh) : Promise.resolve(undefined);
 
 export function savedCatalogueSync(saved: CatalogueCacheState | undefined, current?: CatalogueCacheState, offline = false) {
   const sync = current?.revision === saved?.revision ? current?.sync : saved?.sync;
@@ -193,5 +193,5 @@ const searchAcademic: Search = (db, origin, radius, refresh) =>
   (!hasGeoapify && radius > 10 ? searchAcademicCatalogue : searchAcademicNearby)(db, origin, radius, refresh);
 
 export function searchForProfile(profile: unknown) {
-  return profile === 'academic-testing' ? searchAcademic : searchRelease;
+  return profile === 'academic-testing' || profile === 'beta' ? searchAcademic : searchRelease;
 }

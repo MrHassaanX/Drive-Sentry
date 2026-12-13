@@ -2,12 +2,16 @@ package com.drivesentry.ocr
 
 import android.net.Uri
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
 
 class DriveSentryOcrModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -23,6 +27,62 @@ class DriveSentryOcrModule : Module() {
         promise.reject("OCR_IMAGE", "Choose an image from this device.", null)
         return@AsyncFunction
       }
+      val isPdf = context.contentResolver.getType(uri) == "application/pdf" || value.substringBefore('?').endsWith(".pdf", ignoreCase = true)
+      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      if (isPdf) {
+        val temp = File.createTempFile("drivesentry-document-", ".pdf", context.cacheDir)
+        var descriptor: android.os.ParcelFileDescriptor? = null
+        var renderer: PdfRenderer? = null
+        var closed = false
+        fun closePdf() {
+          if (closed) return
+          closed = true
+          try { renderer?.close() } catch (_: Exception) { }
+          try { descriptor?.close() } catch (_: Exception) { }
+          temp.delete()
+          recognizer.close()
+        }
+        try {
+          context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+            ?: throw IllegalArgumentException("Could not open the selected PDF.")
+          descriptor = android.os.ParcelFileDescriptor.open(temp, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+          renderer = PdfRenderer(descriptor!!)
+          if (renderer!!.pageCount > 12) throw IllegalArgumentException("Choose a PDF with 12 pages or fewer for date scanning.")
+          val pageCount = renderer!!.pageCount
+          val results = ArrayList<String>()
+          fun readPage(index: Int) {
+            if (index >= pageCount) {
+              closePdf()
+              val text = results.joinToString("\n").trim()
+              if (text.isEmpty()) promise.reject("OCR_EMPTY", "No readable text was found. Check the PDF or enter dates manually.", null)
+              else promise.resolve(text)
+              return
+            }
+            val page = renderer!!.openPage(index)
+            val scale = minOf(2.0, 2400.0 / maxOf(page.width, page.height))
+            val bitmap = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+            try {
+              bitmap.eraseColor(android.graphics.Color.WHITE)
+              page.render(bitmap, Rect(0, 0, bitmap.width, bitmap.height), null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            } finally { page.close() }
+            recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener { task ->
+              bitmap.recycle()
+              if (!task.isSuccessful) {
+                closePdf()
+                promise.reject("OCR_FAILED", "Text recognition failed on this PDF. Try a clearer scan.", task.exception)
+              } else {
+                results.add(task.result.text)
+                readPage(index + 1)
+              }
+            }
+          }
+          readPage(0)
+        } catch (error: Exception) {
+          closePdf()
+          promise.reject("OCR_PDF", error.message ?: "The PDF could not be scanned.", error)
+        }
+        return@AsyncFunction
+      }
       val image = try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -33,7 +93,6 @@ class DriveSentryOcrModule : Module() {
         promise.reject("OCR_IMAGE", "The image could not be opened or exceeds 32 megapixels.", null)
         return@AsyncFunction
       }
-      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
       recognizer.process(image).addOnCompleteListener { task ->
         try {
           if (task.isSuccessful) promise.resolve(task.result.text)

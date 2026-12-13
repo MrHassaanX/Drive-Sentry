@@ -35,7 +35,7 @@ const sampleOutlet = {
 const sampleOrigin = { latitude: 12.3052, longitude: 76.6552 };
 const approvedFixture = new Set(['HPCL']);
 
-test('academic outlet observations cover the published brands and release keeps the source disabled', () => {
+test('academic and beta outlet observations use the published catalogue while the generic release keeps it disabled', () => {
   assert.deepEqual([...indiaFuelPumpsBrands(true)], ['HPCL', 'IOCL', 'BPCL', 'JioBP', 'Nayara', 'Shell']);
   assert.deepEqual([...indiaFuelPumpsBrands(false)], []);
 });

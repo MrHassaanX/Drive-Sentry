@@ -15,6 +15,8 @@ import { commitAttachment } from './attachmentType';
 import { reconcileReminders } from './reminders';
 import { listReceiptLinks, type ReceiptLink } from '../intelligence/receiptRepository';
 import { openPdf } from './exports';
+import { nativeOcrAvailable, recognizeText } from '../intelligence/ocr';
+import { parseDocumentDates } from './documentDates';
 
 const blank = (vehicle: number | null): DocumentDraft => ({
   vehicle_id: vehicle, title: '', category: documentCategories[0], description: '',
@@ -40,6 +42,7 @@ export default function DocumentWallet() {
   const [optional, setOptional] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [error, setError] = useState('');
+  const [attachmentStatus, setAttachmentStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const owners = [{ value: 'owner', label: 'Owner' }, ...vehicles.map(v => ({ value: String(v.id), label: v.name }))];
 
@@ -67,6 +70,7 @@ export default function DocumentWallet() {
     setAsset(undefined);
     setPreview(undefined);
     setError('');
+    setAttachmentStatus('');
     const initial = document ?? blank(vehicle === 'all' ? selectedVehicle?.id ?? null : vehicle === 'owner' ? null : Number(vehicle));
     setEditor({ original: document, draft: initial, initial });
   }
@@ -160,7 +164,29 @@ export default function DocumentWallet() {
         <TextField label="Description (optional)" multiline maxLength={1000} value={draft.description} onChangeText={v => update('description', v)} />
         <TextField label="Document number (optional)" secureTextEntry maxLength={100} value={draft.document_number ?? ''} onChangeText={v => update('document_number', v || null)} />
       </>}
-      <AppButton label={asset || draft.attachment ? 'Choose replacement attachment' : 'Choose attachment'} variant="secondary" disabled={busy} onPress={() => void pickAttachment().then(file => { if (file) setAsset(file); }).catch(() => setError('Could not open the document picker.'))} />
+      <AppButton label={asset || draft.attachment ? 'Choose replacement attachment' : 'Choose attachment'} variant="secondary" disabled={busy} onPress={() => void (async () => {
+        const file = await pickAttachment();
+        if (!file) return;
+        setAsset(file);
+        setAttachmentStatus('');
+        if (!nativeOcrAvailable) { setAttachmentStatus('Automatic date scanning requires the standalone app.'); return; }
+        setBusy(true);
+        setAttachmentStatus('Scanning this document for issue and expiry dates on this device…');
+        try {
+          const text = await recognizeText(file.uri);
+          const dates = parseDocumentDates(text, new Date().toISOString().slice(0, 10));
+          if (dates.issuedOn) update('issued_on', dates.issuedOn);
+          if (dates.expiresOn) update('expires_on', dates.expiresOn);
+          setAttachmentStatus(dates.expiresOn
+            ? `Detected expiry ${dates.expiresOn}. Check it against the document before saving.`
+            : dates.candidates.length
+              ? 'Dates were found, but no expiry label was clear. Enter the expiry date after checking the document.'
+              : 'No clear date was found. Enter dates manually after checking the document.');
+        } catch (cause) {
+          setAttachmentStatus(cause instanceof Error ? cause.message : 'Could not scan this image. Enter dates manually.');
+        } finally { setBusy(false); }
+      })().catch(() => setError('Could not open the document picker.'))} />
+      {attachmentStatus ? <InlineMessage>{attachmentStatus}</InlineMessage> : null}
       {asset || draft.attachment ? <AppButton label={asset ? 'Discard pending attachment' : 'Remove attachment'} variant="ghost" disabled={busy} onPress={() => asset ? setAsset(undefined) : update('attachment', null)} /> : null}
 
       </Card>

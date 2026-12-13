@@ -186,9 +186,9 @@ try {
 
 $apk = Join-Path $BuildRoot $(if ($OcrDevelopment) { 'android/app/build/outputs/apk/debug/app-debug.apk' } else { 'android/app/build/outputs/apk/release/app-release.apk' })
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Gradle did not create the expected APK.' }
-$output = Join-Path $project $(if ($Beta) { '.expo/releases/v0.1.0-beta' } elseif ($OcrDevelopment) { '.expo/phase6' } else { '.expo/college-demo' })
+$output = Join-Path $project $(if ($Beta) { '.expo/releases/v0.1.1-beta' } elseif ($OcrDevelopment) { '.expo/phase6' } else { '.expo/college-demo' })
 New-Item -ItemType Directory -Path $output -Force | Out-Null
-$destination = Join-Path $output $(if ($Beta) { 'DriveSentry-Beta-0.1.apk' } elseif ($OcrDevelopment) { 'DriveSentry-OCR-debug.apk' } else { 'DriveSentry-College-Demo-v3.apk' })
+$destination = Join-Path $output $(if ($Beta) { 'DriveSentry-Beta-0.1.1.apk' } elseif ($OcrDevelopment) { 'DriveSentry-OCR-debug.apk' } else { 'DriveSentry-College-Demo-v3.apk' })
 if ($Beta) {
     & (Join-Path $PSScriptRoot 'Sign-AndroidBeta.ps1') -InputApk $apk -OutputApk $destination -Sdk $sdk -Java $java
 } else {

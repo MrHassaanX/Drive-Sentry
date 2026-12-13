@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readDeviceLocation, resolveSearchOrigin } from '../src/features/stations/deviceLocation.ts';
 import { stationSupportsFuel } from '../src/features/stations/fuelAvailability.ts';
 import { distance, normalize, nearby, searchArea, fresh, createOverpassClient, fetchArea } from '../src/features/stations/provider.ts';
-import { createStationSearch, searchWithProvider } from '../src/features/stations/search.ts';
+import { createStationSearch, searchForProfile, searchWithProvider } from '../src/features/stations/search.ts';
 import { leafletDocument, TILE_URL } from '../src/features/stations/leafletDocument.ts';
 import { readFileSync } from 'node:fs';
 import initSqlJs from 'sql.js';
@@ -16,6 +16,11 @@ import { communityEvidence } from '../src/features/premium/evidence.ts';
 import { resolveOutlets } from '../src/features/stations/identity.ts';
 
 const searchStations = (db, origin, radius, refresh) => searchWithProvider(db, origin, radius, { cachePrefix: "", normalize, fetch: fetchArea }, refresh);
+
+test('public beta uses the refreshed, attributed ForceGT station catalogue without enabling demo routing', () => {
+  assert.equal(searchForProfile('beta'), searchForProfile('academic-testing'));
+  assert.notEqual(searchForProfile('beta'), searchForProfile('release'));
+});
 
 const origin = { latitude:0, longitude:0 };
 
