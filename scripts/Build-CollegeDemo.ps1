@@ -145,27 +145,20 @@ try {
     }
     & pnpm exec expo prebuild --platform android --no-install
     if ($LASTEXITCODE) { throw 'Expo Android prebuild failed.' }
-    if ($Beta) {
-        # Gradle canonicalizes module directories under a subst drive to their
-        # workspace path. Match React Native's resolved native dependency
-        # paths to that canonical root before its Windows codegen tasks run.
-        $appGradle = Join-Path $BuildRoot 'android/app/build.gradle'
-        $gradleText = Get-Content -LiteralPath $appGradle -Raw
-        $physicalRoot = Join-Path $scratch 'b'
-        $rnPath = (Join-Path $physicalRoot 'node_modules/react-native').Replace('\', '/')
-        $codegenPath = (Join-Path $physicalRoot 'node_modules/@react-native/codegen').Replace('\', '/')
-        $gradleText = $gradleText -replace '(?m)^\s*reactNativeDir\s*=.*$', ('    reactNativeDir = file("' + $rnPath + '")')
-        $gradleText = $gradleText -replace '(?m)^\s*codegenDir\s*=.*$', ('    codegenDir = file("' + $codegenPath + '")')
-        Set-Content -LiteralPath $appGradle -Value $gradleText -Encoding utf8NoBOM
-    }
-    if ($OcrDevelopment) {
-        # Node resolves local packages to their physical paths. React Native codegen
-        # requires all generated inputs and source folders to use the same drive.
+    if ($OcrDevelopment -or $Beta) {
+        # Expo autolinking resolves junctions to D:. Keep source and codegen
+        # paths on the short subst drive to avoid mixed-root and MAX_PATH errors.
         $configJson = (& pnpm exec expo-modules-autolinking react-native-config --platform android --json) -join "`n"
         if ($LASTEXITCODE) { throw 'Could not generate the Android autolinking configuration.' }
         $physicalRoot = Join-Path $scratch 'b'
         $configJson = $configJson.Replace($physicalRoot.Replace('\', '\\'), $BuildRoot.Replace('\', '\\')).
             Replace($physicalRoot.Replace('\', '/'), $BuildRoot.Replace('\', '/'))
+        if ($Beta) {
+            $physicalDependencies = Join-Path $scratch 'p'
+            $mappedDependencies = Join-Path $mappedDrive 'p'
+            $configJson = $configJson.Replace($physicalDependencies.Replace('\', '\\'), $mappedDependencies.Replace('\', '\\')).
+                Replace($physicalDependencies.Replace('\', '/'), $mappedDependencies.Replace('\', '/'))
+        }
         $configJson | ConvertFrom-Json | Out-Null
         Set-Content -LiteralPath 'android/drivesentry-rn-autolinking.json' -Value $configJson -Encoding utf8NoBOM
         $settingsPath = 'android/settings.gradle'
@@ -174,6 +167,8 @@ try {
         if (!$settings.Contains($autolinkCommand)) { throw 'Check the Android autolinking template for this Expo SDK.' }
         $settings = $settings.Replace($autolinkCommand, "ex.autolinkLibrariesFromConfigFile(new File(rootDir, 'drivesentry-rn-autolinking.json'))")
         Set-Content -LiteralPath $settingsPath -Value $settings -Encoding utf8NoBOM
+    }
+    if ($OcrDevelopment -or $Beta) {
         # AGP resolves Expo Modules Core's Prefab paths to their physical directory.
         # Keep its Ninja staging directory short even after this resolution.
         $coreGradle = 'node_modules/expo-modules-core/android/build.gradle'
