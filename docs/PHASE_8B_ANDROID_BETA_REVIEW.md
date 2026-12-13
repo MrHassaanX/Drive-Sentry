@@ -1,6 +1,25 @@
 # Phase 8B Android beta review
 
-The installed Android Beta 0.1 was built from `d5e4b8941f3ccbbe4488cc3b27f02b128545eea0`. Provider evaluation below leaves the beta's existing configuration in place.
+## Beta 0.2.0 follow-up · 13 December 2026
+
+The published APK (`com.drivesentry.beta`, version `0.2.0`, code `3`) matched the recorded SHA-256 and installed in place over Beta 0.1 on `Medium_Phone_API_37.0`. Home, Fuel, Service, Garage, and More rendered. The existing vehicle, service history, and Wallet test record remained visible after the upgrade.
+
+| Check | Result |
+| --- | --- |
+| Native PDF dates | Imported a fictional one-page insurance PDF. The installed beta filled issue `2026-12-01` and expiry `2026-12-14` before save. The PDF record showed as expiring soon and remained in the Wallet after an app restart. |
+| Expiry reminders | Android displayed the permission prompt. After permission was granted, the app reported an updated schedule. Saving the dated document registered an Expo Notifications `RTC_WAKEUP` alarm under the beta package. With the beta backgrounded, the actual Android notification appeared. Tapping it opened the matching fictional insurance document editor. A separate warranty alarm also delivered with the beta backgrounded. Tapping it opened the matching warranty editor for the selected vehicle. |
+| Startup and memory | Android reported 838, 837, and 1,149 ms for three cold activity starts. Home rendered after launch. One post-start sample reported 139,365 KiB PSS and 259,028 KiB RSS. |
+| Frame sample | Android reported 207 frames, with 11 janky frames (5.31% by its primary metric), 18 ms median and 23 ms at the 95th percentile. This was an emulator sample after relaunch, without a controlled per-tab trace. The app did not stall during this smoke test. |
+| Repeat performance run | Five further cold activity starts took 467–638 ms. A six-cycle, five-tab run recorded 675 frames, 0.74% janky frames, 17 ms median and 22 ms at the 95th percentile. Post-run memory was 145,799 KiB PSS and 265,752 KiB RSS. No beta ANR or crash appeared in the event log during the run. The sample describes this emulator run and cannot establish physical-device performance or memory growth over time. |
+| Source checks | TypeScript, ESLint, and all 143 automated tests passed after the reminder wording change. |
+
+The Android API 37 emulator registered a 9:00 a.m. alarm with a one-hour delivery window. During the time-controlled test, the reminder was visible at 10:00:02 a.m. Android reported an inexact alarm after the upgrade. The settings text now clarifies that device delivery can be later than the scheduled time. The published APK was used for this test and the emulator clock and automatic-time setting were restored. The warranty reminder was also visible at 10:00:03 a.m. in a separate clock-controlled run. iOS runtime was outside this test. [Android alarm scheduling](https://developer.android.com/develop/background-work/services/alarms)
+
+The fixture and captures are in the ignored `.expo/android-verification/` directory, including `phase8b-beta02-notification-delivered.png` and `phase8b-beta02-notification-tapped.png`, plus the corresponding `phase8b-beta02-warranty-notification-*.png` captures. Phase 8B is complete for the emulator beta scope. Physical-device startup, frame and memory traces are deferred to the stable release checklist because a physical Android phone is unavailable. The earlier ANR remains unresolved and did not recur during the Beta 0.2.0 emulator checks. The original raw ANR trace files were inaccessible to the Android shell, and the retained activity log establishes the focus timeout without identifying the code path that caused it. Private OSRM remains the closest routing fit if hosting is approved. Production routing still requires an authorized service or deployment. Nationwide outlet price and E0 coverage remain unverified.
+
+## Earlier Beta 0.1 checkpoint
+
+Android Beta 0.1 was built from `d5e4b8941f3ccbbe4488cc3b27f02b128545eea0`.
 
 ## Public beta catalogue and refresh
 
@@ -51,7 +70,7 @@ Local evidence is in the ignored `.expo/android-verification/` directory. The ke
 
 No runtime source correction was needed for the Wallet finding. The installed beta and its release artifact were preserved. No new Android package, version code or signing certificate was produced.
 
-### Open verification
+### Open verification at the Beta 0.1 checkpoint
 
 - Android reported `POST_NOTIFICATIONS` as ungranted for the beta. The fixture expiry edit did not complete. The reminder sheet opened, and tapping Enable expiry reminders showed a busy control during the emulator stall. The subsequent screenshot did not show an Android permission prompt. No beta alarm registration, notification delivery or notification-tap navigation was confirmed. The production scheduler targets 9 a.m. in the device time zone. The device clock stayed unchanged.
 - Several UI and graphics diagnostics timed out during the slowdown. This run did not establish reliable tab-transition latency, frame pacing or memory growth. Reproduce the startup outlier on a physical phone before attributing it to the app. Use Android startup and frame traces to decide whether a Beta 0.2.0 change is warranted.

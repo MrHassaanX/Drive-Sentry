@@ -59,7 +59,7 @@ export function ReminderSettings() {
   }
   return <Card>
     <Text style={{ color: colors.text, fontSize: 17, fontWeight: '800' }}>Document and warranty reminders</Text>
-    <Text style={{ color: colors.muted }}>Schedule local alerts at 9 am in your device time zone. Use 0 for expiry day.</Text>
+    <Text style={{ color: colors.muted }}>Alerts are scheduled for 9 am in your device time zone. Your device may deliver them later. Use 0 for expiry day.</Text>
     <TextField label="Days before expiry, separated by commas" value={intervals} onChangeText={setIntervals} />
     <AppButton label={enabled ? 'Save reminder intervals' : 'Enable expiry reminders'} disabled={!loaded} loading={busy}
       onPress={() => void update(true)} />

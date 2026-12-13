@@ -15,12 +15,12 @@ The signed Android Beta 0.2.0 prerelease (`v0.2.0-beta`) is published. It packag
 | [6 · OCR and Service Intelligence](PHASE_6_OCR_SERVICE_INTELLIGENCE.md) | Native OCR, editable receipt review, warranties, and repeat-repair rules. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
-| [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Diagnose Android ANRs, verify reminders and device behavior, evaluate public providers, scan document image/PDF dates on device, and refresh the attributed ForceGT catalogue daily when the beta is active. | ❌ In progress | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Provider review, Android upgrade and tab smoke test, native PDF date scan, and document and warranty reminder delivery and tap navigation are verified on the emulator. The earlier ANR did not recur. Physical-device profiling and ANR follow-up are tracked in 8C. | ✅ Emulator scope complete | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8C · Stable release](#stable-release-gate) | Resolve release blockers and complete device, accessibility, privacy, and upgrade validation. | ❌ Pending | — |
 
 ## Stable release gate
 
-- Confirm Android responsiveness, memory behavior, navigation, and motion on physical devices. Resolve reproducible ANRs.
+- Confirm Android responsiveness, memory behavior, navigation, and motion on physical devices. Investigate the unresolved Beta 0.1 ANR if reproduced and resolve reproducible ANRs before stable release.
 - Verify camera and GPS on physical Android hardware, notification delivery and tap navigation, iOS build and runtime, accessibility, and upgrade persistence.
 - Complete privacy and security review. Confirm data-source permissions, coverage, freshness, and attribution for the distributed configuration.
 - Configure and verify authorized production routing. Validate offline behavior and document any release restrictions.
