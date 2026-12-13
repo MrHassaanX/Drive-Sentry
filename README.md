@@ -12,14 +12,14 @@
 ## 📲 Android Beta 0.2.0
 
 > [!IMPORTANT]
-> Beta 0.1 is published. Beta 0.2.0 is being packaged with on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. Phase 8B optimization remains underway.
+> Beta 0.1 is published. The signed Beta 0.2.0 APK is built locally with on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. Emulator installation verification and GitHub publication remain pending. Phase 8B optimization remains underway.
 
 | Release detail | Value |
 | --- | --- |
 | Tag and version | `v0.2.0-beta` · Android version `0.2.0` · version code `3` |
 | Package | `com.drivesentry.beta` |
-| Artifact | Signed standalone APK · ARM64 and x86_64 · artifact and checksum will be attached to the release |
-| Verification | 143 automated tests, TypeScript, ESLint, Expo compatibility, and Android export passed at the feature checkpoint. APK build and signature verification are being completed for version 0.2.0; standalone install and native PDF runtime remain unverified. |
+| Artifact | Signed standalone APK · ARM64 and x86_64 · 104,157,299 bytes · SHA-256 `3544e62b0b375d309d5c47d340b28ae5edc23fb27f72e1858120943f18f5f833` |
+| Verification | APK signature, package `com.drivesentry.beta`, version `0.2.0` / code `3`, and ARM64/x86_64 metadata verified. 143 automated tests, TypeScript, ESLint, Expo compatibility, and Android export passed. Emulator installation and native PDF runtime remain unverified. |
 
 1. After publication, download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.2.0.apk -Algorithm SHA256`.
 2. Open the APK on Android. If prompted, allow installation from the app that opened it, then install DriveSentry Beta.
@@ -45,11 +45,11 @@
 
 ## ⚠️ Public beta limits
 
-- **Coverage.** The upcoming beta checks the ForceGT outlet catalogue on app startup/resume, at most once per day while the app is active, and retains source-reported capture dates. A check is not guaranteed while the app is closed. Data can be stale or incorrect. City reference prices remain regional references, and evidence-backed E0 results may be sparse or empty. Confirm availability and prices with the outlet.
+- **Coverage.** This beta checks the ForceGT outlet catalogue on app startup/resume, at most once per day while the app is active, and retains source-reported capture dates. A check is not guaranteed while the app is closed. Data can be stale or incorrect. City reference prices remain regional references, and evidence-backed E0 results may be sparse or empty. Confirm availability and prices with the outlet.
 - **Routing.** Demonstration routing is disabled in the public build. Creating new road routes requires an authorized provider. Saved-trip access and external station directions are separate workflows.
 - **Responsiveness.** Android recorded an app-not-responding event during emulator verification. Root cause, physical-device performance, and animation smoothness remain open.
 - **Reminders and platforms.** Notification delivery and tap navigation remain unverified in the standalone beta. Physical GPS, physical Android devices, and iOS build and runtime still need verification.
-- **Document date scanning.** The upcoming native build scans image attachments and PDFs of up to 12 pages for labelled issue and expiry dates. Android is the target for this beta build; iOS build/runtime remains unverified. Suggestions can be incomplete or wrong. Check them against the source before saving.
+- **Document date scanning.** This beta scans image attachments and PDFs of up to 12 pages for labelled issue and expiry dates. Android native runtime remains unverified for this exact build; iOS build/runtime is unverified. Suggestions can be incomplete or wrong. Check them against the source before saving.
 
 ## 🏗️ Architecture and privacy
 

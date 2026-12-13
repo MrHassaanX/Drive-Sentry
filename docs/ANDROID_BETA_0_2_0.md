@@ -12,7 +12,7 @@ The beta still has no production road-routing provider. Notifications, tap navig
 
 ## Build checkpoint
 
-The version 0.2.0 release build and its verification details will be recorded here after packaging. The 143-test, TypeScript, ESLint, Expo compatibility and Android export checks passed at the feature checkpoint. Emulator installation, native PDF runtime verification, and iOS build/runtime remain outstanding.
+The release APK was built from source commit `e2d552f7bd1b552027ec06e1d664399a44a3daf7` and signed with the existing Beta certificate (SHA-256 certificate fingerprint `aab462286723bad54aae773b882525bbb4a34e83231b071cab75c97cb68942c0`). Android `apksigner` verified it. The APK is 104,157,299 bytes with SHA-256 `3544e62b0b375d309d5c47d340b28ae5edc23fb27f72e1858120943f18f5f833`. Package `com.drivesentry.beta`, version `0.2.0` / code `3`, and ARM64/x86_64 ABIs were confirmed with Android build tools. TypeScript, ESLint, 143 tests, Expo compatibility, Android export, and the native APK build passed. Emulator installation and native PDF runtime verification, and iOS build/runtime remain outstanding.
 
 ## Install and verify
 
