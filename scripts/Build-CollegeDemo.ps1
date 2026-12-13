@@ -168,6 +168,16 @@ try {
         $settings = $settings.Replace($autolinkCommand, "ex.autolinkLibrariesFromConfigFile(new File(rootDir, 'drivesentry-rn-autolinking.json'))")
         Set-Content -LiteralPath $settingsPath -Value $settings -Encoding utf8NoBOM
     }
+    if ($Beta) {
+        # Metro must follow the temporary native-package junctions and watch
+        # their short-path targets while the APK bundle is generated.
+        $metroPath = Join-Path $BuildRoot 'metro.config.js'
+        $metroConfig = Get-Content -LiteralPath $metroPath -Raw
+        $marker = 'const config = getDefaultConfig(__dirname);'
+        if (!$metroConfig.Contains($marker)) { throw 'Check the Metro configuration template for this Expo SDK.' }
+        $symlinkConfig = $marker + "`nconst path = require('node:path');`nconfig.watchFolders = [...(config.watchFolders || []), path.resolve(__dirname, '../p')];`nconfig.resolver.unstable_enableSymlinks = true;"
+        Set-Content -LiteralPath $metroPath -Value $metroConfig.Replace($marker, $symlinkConfig) -Encoding utf8NoBOM
+    }
     if ($OcrDevelopment -or $Beta) {
         # AGP resolves Expo Modules Core's Prefab paths to their physical directory.
         # Keep its Ninja staging directory short even after this resolution.
