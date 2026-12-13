@@ -152,7 +152,11 @@ try {
         # paths to that canonical root before its Windows codegen tasks run.
         $appGradle = Join-Path $BuildRoot 'android/app/build.gradle'
         $gradleText = Get-Content -LiteralPath $appGradle -Raw
-        $gradleText = $gradleText -replace '(?m)^(\s*(?:reactNativeDir|codegenDir)\s*=.*)\.getAbsoluteFile\(\)(.*)$', '$1.getCanonicalFile()$2'
+        $physicalRoot = Join-Path $scratch 'b'
+        $rnPath = (Join-Path $physicalRoot 'node_modules/react-native').Replace('\', '/')
+        $codegenPath = (Join-Path $physicalRoot 'node_modules/@react-native/codegen').Replace('\', '/')
+        $gradleText = $gradleText -replace '(?m)^\s*reactNativeDir\s*=.*$', ('    reactNativeDir = file("' + $rnPath + '")')
+        $gradleText = $gradleText -replace '(?m)^\s*codegenDir\s*=.*$', ('    codegenDir = file("' + $codegenPath + '")')
         Set-Content -LiteralPath $appGradle -Value $gradleText -Encoding utf8NoBOM
     }
     if ($OcrDevelopment) {
