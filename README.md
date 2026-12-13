@@ -55,7 +55,7 @@ Press **a** to launch Android. Use a development build for native OCR. Run `pnpm
 
 | Contributor | Work |
 | --- | --- |
-| [legend-codes](https://github.com/legend-codes) | Phases 1–2 · Garage and fuel tracking |
+| [Legend-Codes](https://github.com/legend-codes) | Phases 1–2 · Garage and fuel tracking |
 | [MdUmairZ](https://github.com/MdUmairZ) | Phase 3 · Maintenance |
 | [MrHassaanX](https://github.com/MrHassaanX) | Planning, Phase 4 Fuel Assistant, and Phases 5–8 ownership, OCR, trip planning, redesign, and releases |
 
