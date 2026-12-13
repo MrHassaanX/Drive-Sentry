@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -37,6 +38,7 @@
       "expo-sqlite",
       "expo-asset",
       "expo-notifications",
+      "expo-status-bar",
       "expo-sharing",
       [
         "expo-image-picker",

@@ -16,7 +16,7 @@ The signed Android Beta 0.2.0 prerelease (`v0.2.0-beta`) is published. It packag
 | [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Provider review, Android upgrade and tab smoke test, native PDF date scan, and document and warranty reminder delivery and tap navigation are verified on the emulator. The earlier ANR did not recur. Physical-device profiling and ANR follow-up are tracked in 8C. | ✅ Emulator scope complete | [MrHassaanX](https://github.com/MrHassaanX) |
-| [8C · Stable release](#stable-release-gate) | Resolve release blockers and complete device, accessibility, privacy, and upgrade validation. | ❌ Pending | — |
+| [8C · Stable release](PHASE_8C_STABLE_RELEASE.md) | Privacy hardening and Android accessibility smoke testing started. Production routing, signed upgrade, physical Android and iOS validation remain open. | 🟡 In progress | [MrHassaanX](https://github.com/MrHassaanX) |
 
 ## Stable release gate
 

@@ -100,7 +100,7 @@ test('the photographed HPCL pin and its mapped footprint resolve to one priced o
 
 test('academic Android keeps the installed package while release uses its own profile', () => {
   const build = createRequire(import.meta.url)('../app.config.js');
-  const config = { name: 'DriveSentry', android: {}, plugins: ['expo-build-properties'] };
+  const config = createRequire(import.meta.url)('../app.json').expo;
   const previous = process.env.DRIVESENTRY_BUILD_PROFILE;
   try {
     process.env.DRIVESENTRY_BUILD_PROFILE = 'academic-testing';
@@ -108,11 +108,22 @@ test('academic Android keeps the installed package while release uses its own pr
     assert.equal(academic.android.package, 'com.drivesentry.testing');
     assert.equal(academic.android.versionCode, 3);
     assert.equal(academic.extra.buildProfile, 'academic-testing');
-    assert.equal(academic.plugins[0][1].android.enableMinifyInReleaseBuilds, false);
+    assert.equal(academic.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-build-properties')[1].android.enableMinifyInReleaseBuilds, false);
     delete process.env.DRIVESENTRY_BUILD_PROFILE;
     const release = build({ config });
     assert.equal(release.extra.buildProfile, 'release');
+    assert.equal(release.android.allowBackup, false);
     assert.notEqual(release.android.package, academic.android.package);
+
+    process.env.DRIVESENTRY_BUILD_PROFILE = 'beta';
+    const beta = build({ config });
+    process.env.DRIVESENTRY_BUILD_PROFILE = 'stable';
+    const stable = build({ config });
+    assert.equal(stable.android.package, beta.android.package);
+    assert.equal(stable.scheme, beta.scheme);
+    assert.ok(stable.android.versionCode > beta.android.versionCode);
+    assert.equal(stable.version, '1.0.0');
+    assert.equal(searchForProfile(stable.extra.buildProfile), searchForProfile('release'));
   } finally {
     if (previous === undefined) delete process.env.DRIVESENTRY_BUILD_PROFILE;
     else process.env.DRIVESENTRY_BUILD_PROFILE = previous;

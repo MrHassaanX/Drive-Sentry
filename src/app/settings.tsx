@@ -33,7 +33,11 @@ function SettingsContent({ initial }: { initial?: string }) {
       onClose={() => setSection(undefined)}>
       {section === 'appearance' ? <PilotText>DriveSentry follows your device appearance. To switch themes, change your device’s light or dark mode.</PilotText> :
         section === 'reminders' ? <ReminderSettings /> : section === 'privacy' ?
-          <PilotText>Your vehicles, refills, documents and service records are saved on this device. Online search and routing contact the listed providers when requested.</PilotText> :
+          <>
+            <PilotText>Your records and documents are stored in the app. Receipt and document scanning runs on your device.</PilotText>
+            <PilotText>Online searches may send place names or coordinates to the selected provider. Map tiles are loaded for the area on screen. External directions open another app or website with the destination.</PilotText>
+            <PilotText>Export records and keep original documents before uninstalling or moving to another device. Share exported files only with recipients you choose.</PilotText>
+          </> :
           <><PilotText kind="label">{config?.extra?.buildProfile === 'academic-testing' ? 'College Demo · Academic testing' : config?.extra?.buildProfile === 'beta' ? 'DriveSentry Beta · public data' : 'DriveSentry · Release profile'}</PilotText>
             <PilotText tone="muted">Version {config?.version ?? 'unknown'} · Build {config?.extra?.androidBuild ?? 'unknown'} · {config?.extra?.buildRevision ?? 'local'}</PilotText></>}
     </PilotSheet>}

@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$InputApk,
     [Parameter(Mandatory)][string]$OutputApk,
     [Parameter(Mandatory)][string]$Sdk,
-    [Parameter(Mandatory)][string]$Java
+    [Parameter(Mandatory)][string]$Java,
+    [switch]$RequireExisting
 )
 $ErrorActionPreference = 'Stop'
 $directory = Join-Path (Split-Path $PSScriptRoot -Parent) '.local/signing'
@@ -13,6 +14,7 @@ $signer = Get-ChildItem -LiteralPath (Join-Path $Sdk 'build-tools') -Directory |
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 if (!$signer) { throw 'Android apksigner is required.' }
 if (Test-Path -LiteralPath $OutputApk) { throw 'The beta APK already exists.' }
+if ($RequireExisting -and (!(Test-Path -LiteralPath $key) -or !(Test-Path -LiteralPath $secret))) { throw 'The existing beta signing identity is required.' }
 if ((Test-Path -LiteralPath $secret) -ne (Test-Path -LiteralPath $key)) { throw 'The beta signing identity is incomplete.' }
 New-Item -ItemType Directory -Path $directory -Force | Out-Null
 try {

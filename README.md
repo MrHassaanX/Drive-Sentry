@@ -40,7 +40,7 @@ Install the APK on Android and open **DriveSentry Beta** from the launcher. The 
 
 **Phase 8B is complete for the Android emulator beta.** Document and warranty reminders passed end to end. The Beta 0.1 freeze did not recur in Beta 0.2.0 emulator runs. Physical-device profiling and follow-up on the earlier freeze are part of the stable release checklist. See the [verification evidence and remaining checks](docs/PHASE_8B_ANDROID_BETA_REVIEW.md) and [full roadmap](docs/CURRENT_ROADMAP.md).
 
-The reminder settings on `main` now explain that the device may deliver alerts after the scheduled time. This wording update will ship in a future APK.
+**Phase 8C is in progress.** The [stable release checklist](docs/PHASE_8C_STABLE_RELEASE.md) tracks device verification, accessibility, signing and upgrades, privacy, and production routing. The Android 1.0.0 candidate uses the existing beta package and signing identity for an in-place upgrade. In-app routing stays disabled. Beta 0.2.0 is the current download until candidate verification and publication.
 
 ## 🛠️ Develop locally
 

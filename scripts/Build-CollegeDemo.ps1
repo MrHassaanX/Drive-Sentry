@@ -4,12 +4,23 @@ param(
     [string]$TestingKeystorePath,
     [switch]$OcrDevelopment,
     [switch]$Beta,
+    [switch]$Stable,
     [string]$AndroidSdkPath
 )
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
-if ($Beta -and ($OcrDevelopment -or $TestingKeystorePath)) { throw 'Beta requires its own signing identity.' }
+$signedPublic = $Beta -or $Stable
+if (($Beta -and $Stable) -or ($signedPublic -and ($OcrDevelopment -or $TestingKeystorePath))) {
+    throw 'Choose one public build profile and use its protected signing identity.'
+}
+if ($Stable) {
+    foreach ($item in @('drivesentry-beta.p12', 'drivesentry-beta-password.xml')) {
+        if (!(Test-Path -LiteralPath (Join-Path $project ".local/signing/$item") -PathType Leaf)) {
+            throw 'The stable update requires the existing beta signing identity.'
+        }
+    }
+}
 $controlledRoot = [IO.Path]::GetFullPath((Join-Path $project '.local/build'))
 if (!$BuildRoot) {
     $BuildRoot = Join-Path $controlledRoot ([guid]::NewGuid().ToString('N').Substring(0, 12))
@@ -45,7 +56,7 @@ if ($TestingKeystorePath -and !(Test-Path -LiteralPath $TestingKeystorePath -Pat
 $env:ANDROID_HOME = $sdk
 $env:ANDROID_SDK_ROOT = $sdk
 $env:JAVA_HOME = $java
-$env:DRIVESENTRY_BUILD_PROFILE = if ($Beta) { 'beta' } else { 'academic-testing' }
+$env:DRIVESENTRY_BUILD_PROFILE = if ($Stable) { 'stable' } elseif ($Beta) { 'beta' } else { 'academic-testing' }
 $env:DRIVESENTRY_BUILD_REVISION = $revision
 $env:DRIVESENTRY_OCR_DEV = if ($OcrDevelopment) { '1' } else { $null }
 if ($OcrDevelopment) {
@@ -59,7 +70,7 @@ $env:EXPO_NO_TELEMETRY = '1'
 $env:EXPO_PUBLIC_GEOAPIFY_API_KEY = $null
 $env:EXPO_PUBLIC_ENABLE_OVERPASS_FALLBACK = $null
 $env:EXPO_PUBLIC_ACADEMIC_GEOCODER_URL = $null
-if ($Beta) {
+if ($signedPublic) {
     $env:EXPO_PUBLIC_OSRM_BASE_URL = $null
     $env:EXPO_PUBLIC_OVERPASS_URL = $null
 }
@@ -145,7 +156,7 @@ try {
     }
     & pnpm exec expo prebuild --platform android --no-install
     if ($LASTEXITCODE) { throw 'Expo Android prebuild failed.' }
-    if ($OcrDevelopment -or $Beta) {
+    if ($OcrDevelopment -or $signedPublic) {
         # Expo autolinking resolves junctions to D:. Keep source and codegen
         # paths on the short subst drive to avoid mixed-root and MAX_PATH errors.
         $configJson = (& pnpm exec expo-modules-autolinking react-native-config --platform android --json) -join "`n"
@@ -153,7 +164,7 @@ try {
         $physicalRoot = Join-Path $scratch 'b'
         $configJson = $configJson.Replace($physicalRoot.Replace('\', '\\'), $BuildRoot.Replace('\', '\\')).
             Replace($physicalRoot.Replace('\', '/'), $BuildRoot.Replace('\', '/'))
-        if ($Beta) {
+        if ($signedPublic) {
             $physicalDependencies = Join-Path $scratch 'p'
             $mappedDependencies = Join-Path $mappedDrive 'p'
             $configJson = $configJson.Replace($physicalDependencies.Replace('\', '\\'), $mappedDependencies.Replace('\', '\\')).
@@ -168,7 +179,7 @@ try {
         $settings = $settings.Replace($autolinkCommand, "ex.autolinkLibrariesFromConfigFile(new File(rootDir, 'drivesentry-rn-autolinking.json'))")
         Set-Content -LiteralPath $settingsPath -Value $settings -Encoding utf8NoBOM
     }
-    if ($Beta) {
+    if ($signedPublic) {
         # Metro must follow the temporary native-package junctions and watch
         # their short-path targets while the APK bundle is generated.
         $metroPath = Join-Path $BuildRoot 'metro.config.js'
@@ -178,7 +189,7 @@ try {
         $symlinkConfig = $marker + "`nconst path = require('node:path');`nconst shortNativePackages = ['react-native-gesture-handler', 'react-native-safe-area-context', 'react-native-reanimated', 'react-native-worklets', 'react-native-screens'];`nconst projectModules = path.resolve(__dirname, 'node_modules');`nconfig.watchFolders = [...(config.watchFolders || []), path.resolve(__dirname, '../p')];`nconfig.resolver.unstable_enableSymlinks = true;`nconfig.resolver.nodeModulesPaths = [...(config.resolver.nodeModulesPaths || []), projectModules, path.resolve(__dirname, '../p/node_modules')];`nconfig.resolver.extraNodeModules = { ...config.resolver.extraNodeModules, react: path.join(projectModules, 'react'), 'react-native': path.join(projectModules, 'react-native'), ...Object.fromEntries(shortNativePackages.map(name => [name, path.resolve(__dirname, '../p', name)])) };"
         Set-Content -LiteralPath $metroPath -Value $metroConfig.Replace($marker, $symlinkConfig) -Encoding utf8NoBOM
     }
-    if ($OcrDevelopment -or $Beta) {
+    if ($OcrDevelopment -or $signedPublic) {
         # AGP resolves Expo Modules Core's Prefab paths to their physical directory.
         # Keep its Ninja staging directory short even after this resolution.
         $coreGradle = 'node_modules/expo-modules-core/android/build.gradle'
@@ -205,11 +216,11 @@ try {
 
 $apk = Join-Path $BuildRoot $(if ($OcrDevelopment) { 'android/app/build/outputs/apk/debug/app-debug.apk' } else { 'android/app/build/outputs/apk/release/app-release.apk' })
 if (!(Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Gradle did not create the expected APK.' }
-$output = Join-Path $project $(if ($Beta) { '.expo/releases/v0.2.0-beta' } elseif ($OcrDevelopment) { '.expo/phase6' } else { '.expo/college-demo' })
+$output = Join-Path $project $(if ($Stable) { '.expo/releases/v1.0.0' } elseif ($Beta) { '.expo/releases/v0.2.0-beta' } elseif ($OcrDevelopment) { '.expo/phase6' } else { '.expo/college-demo' })
 New-Item -ItemType Directory -Path $output -Force | Out-Null
-$destination = Join-Path $output $(if ($Beta) { 'DriveSentry-Beta-0.2.0.apk' } elseif ($OcrDevelopment) { 'DriveSentry-OCR-debug.apk' } else { 'DriveSentry-College-Demo-v3.apk' })
-if ($Beta) {
-    & (Join-Path $PSScriptRoot 'Sign-AndroidBeta.ps1') -InputApk $apk -OutputApk $destination -Sdk $sdk -Java $java
+$destination = Join-Path $output $(if ($Stable) { 'DriveSentry-1.0.0.apk' } elseif ($Beta) { 'DriveSentry-Beta-0.2.0.apk' } elseif ($OcrDevelopment) { 'DriveSentry-OCR-debug.apk' } else { 'DriveSentry-College-Demo-v3.apk' })
+if ($signedPublic) {
+    & (Join-Path $PSScriptRoot 'Sign-AndroidBeta.ps1') -InputApk $apk -OutputApk $destination -Sdk $sdk -Java $java -RequireExisting:$Stable
 } else {
     Copy-Item -LiteralPath $apk -Destination $destination -Force
 }
