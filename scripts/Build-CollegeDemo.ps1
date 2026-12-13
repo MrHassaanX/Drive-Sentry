@@ -121,15 +121,14 @@ try {
     if ($LASTEXITCODE) { throw 'Frozen dependency installation failed.' }
     # SDK 58 codegen resolves junction targets to their physical drive.
     # Keep the OCR debug dependency tree on the mapped drive for relative paths.
-    if (!$OcrDevelopment -and !$Beta) {
-        # Keep the academic native dependency paths short. For beta, retain a
-        # single substituted drive root so Windows React Native codegen does
-        # not compare Z:-rooted codegen paths with D:-rooted junction targets.
+    if (!$OcrDevelopment) {
+        # Keep native dependency paths short. Beta codegen paths are explicitly
+        # rooted at the physical workspace below so they remain drive-consistent.
         $dependencies = $mappedDrive + '\p'
         New-Item -ItemType Directory -Path $dependencies | Out-Null
         $sourceRoot = [IO.Path]::GetFullPath((Join-Path $BuildRoot 'node_modules')).TrimEnd('\') + '\'
         $targetRoot = [IO.Path]::GetFullPath($dependencies).TrimEnd('\') + '\'
-        foreach ($name in @('react-native-gesture-handler', 'react-native-safe-area-context', 'react-native-reanimated')) {
+        foreach ($name in @('react-native-gesture-handler', 'react-native-safe-area-context', 'react-native-reanimated', 'react-native-worklets', 'react-native-screens')) {
             $source = [IO.Path]::GetFullPath((Join-Path $sourceRoot $name))
             $target = [IO.Path]::GetFullPath((Join-Path $targetRoot $name))
             if (!$source.StartsWith($sourceRoot, [StringComparison]::OrdinalIgnoreCase) -or
