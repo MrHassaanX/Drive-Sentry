@@ -146,6 +146,15 @@ try {
     }
     & pnpm exec expo prebuild --platform android --no-install
     if ($LASTEXITCODE) { throw 'Expo Android prebuild failed.' }
+    if ($Beta) {
+        # Gradle canonicalizes module directories under a subst drive to their
+        # workspace path. Match React Native's resolved native dependency
+        # paths to that canonical root before its Windows codegen tasks run.
+        $appGradle = Join-Path $BuildRoot 'android/app/build.gradle'
+        $gradleText = Get-Content -LiteralPath $appGradle -Raw
+        $gradleText = $gradleText -replace '(?m)^(\s*(?:reactNativeDir|codegenDir)\s*=.*)\.getAbsoluteFile\(\)(.*)$', '$1.getCanonicalFile()$2'
+        Set-Content -LiteralPath $appGradle -Value $gradleText -Encoding utf8NoBOM
+    }
     if ($OcrDevelopment) {
         # Node resolves local packages to their physical paths. React Native codegen
         # requires all generated inputs and source folders to use the same drive.
