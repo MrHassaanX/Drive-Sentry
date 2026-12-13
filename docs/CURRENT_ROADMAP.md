@@ -1,6 +1,6 @@
 # Current execution roadmap
 
-The signed Android Beta 0.2.0 prerelease (`v0.2.0-beta`) is published. It packages PDF date scanning, the foreground daily fuel-catalogue refresh, and updated iconography. APK verification and remaining device limitations are recorded in the [README](../README.md) and [Beta 0.2.0 release notes](ANDROID_BETA_0_2_0.md). Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
+[DriveSentry 1.0.0 for Android](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.0) is published. It upgrades the signed beta in place. In-app routing remains disabled. See the [Phase 8C release record](PHASE_8C_STABLE_RELEASE.md) for device coverage and remaining limitations. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
 
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |
@@ -16,14 +16,14 @@ The signed Android Beta 0.2.0 prerelease (`v0.2.0-beta`) is published. It packag
 | [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Provider review, Android upgrade and tab smoke test, native PDF date scan, and document and warranty reminder delivery and tap navigation are verified on the emulator. The earlier ANR did not recur. Physical-device profiling and ANR follow-up are tracked in 8C. | ✅ Emulator scope complete | [MrHassaanX](https://github.com/MrHassaanX) |
-| [8C · Stable release](PHASE_8C_STABLE_RELEASE.md) | Privacy hardening and Android accessibility smoke testing started. Production routing, signed upgrade, physical Android and iOS validation remain open. | 🟡 In progress | [MrHassaanX](https://github.com/MrHassaanX) |
+| [8C · Stable release](PHASE_8C_STABLE_RELEASE.md) | Signed Android 1.0.0 published after emulator upgrade and offline OCR checks. Physical-device and iOS validation remain unverified. | ✅ Android release published | [MrHassaanX](https://github.com/MrHassaanX) |
 
-## Stable release gate
+## Remaining platform and provider validation
 
 - Confirm Android responsiveness, memory behavior, navigation, and motion on physical devices. Investigate the unresolved Beta 0.1 ANR if reproduced and resolve reproducible ANRs before stable release.
 - Verify camera and GPS on physical Android hardware, notification delivery and tap navigation, iOS build and runtime, accessibility, and upgrade persistence.
 - Complete privacy and security review. Confirm data-source permissions, coverage, freshness, and attribution for the distributed configuration.
 - Configure and verify authorized production routing. Validate offline behavior and document any release restrictions.
-- Confirm package identity and signing continuity, then publish the stable build only when authorized.
+- Repeat the emulator-verified upgrade path on a physical Android device when one is available.
 
 [Android Beta 0.2.0 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta) · [Previous Beta 0.1 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.1.0-beta) · [Phase 8B evidence and provider evaluation](PHASE_8B_ANDROID_BETA_REVIEW.md)

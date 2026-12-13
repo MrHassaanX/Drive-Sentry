@@ -4,19 +4,16 @@
 
 **Keep your vehicle records, documents, and running costs in one place.** DriveSentry is a local-first academic project for car and motorcycle owners in India. Log a refill, see when your next service is due, or find a fuel stop before a trip.
 
-[![Android Beta 0.2.0](https://img.shields.io/badge/Android-Beta%200.2.0-15803d)](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta)
+[![Android 1.0.0](https://img.shields.io/badge/Android-1.0.0-15803d)](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.0)
 [![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-111827)](package.json)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)](tsconfig.json)
 [![MIT License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
-## 📲 Try the Android beta
+## 📲 Install DriveSentry for Android
 
-**[Download the signed APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.2.0-beta/DriveSentry-Beta-0.2.0.apk)** · [SHA256SUMS.txt](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v0.2.0-beta/SHA256SUMS.txt) · [Release notes](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v0.2.0-beta)
+**[Download DriveSentry 1.0.0](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v1.0.0/DriveSentry-1.0.0.apk)** · [SHA256SUMS.txt](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v1.0.0/SHA256SUMS.txt) · [Release notes](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.0)
 
-Install the APK on Android and open **DriveSentry Beta** from the launcher. The app runs standalone. Beta 0.2.0 uses the same signing identity and package as Beta 0.1, so you can install it over the previous beta to keep your records. See the [installation and verification guide](docs/ANDROID_BETA_0_2_0.md).
-
-> [!NOTE]
-> Beta 0.2.0 adds on-device date suggestions for document images and PDFs, a daily foreground check for ForceGT fuel catalogue updates, and the new DriveSentry icon.
+Install the APK over your existing DriveSentry Beta app to keep its records. Version 1.0.0 uses the same Android package and signing certificate. The APK supports ARM64 and x86_64 and runs without Expo Go.
 
 ## 🚗 What you can do
 
@@ -29,18 +26,18 @@ Install the APK on Android and open **DriveSentry Beta** from the launcher. The 
 | **Fuel Map & E0 Finder** | Find mapped stations by GPS, city, village, or PIN code. Compare dated fuel observations and city reference prices where available, find evidence-backed E0 listings, and open directions in an external maps app. |
 | **Trip Planner** | Organize multi-stop trips, estimate fuel use and cost, and reopen saved trips offline. Road routing and route-based fuel stops depend on the build's routing provider. |
 
-## 🧪 Beta status
+## 🧪 Release status
 
-| Check | Status |
+| Check | Result |
 | --- | --- |
-| Build and automated checks | The signed 0.2.0 release passed its 143-test checkpoint, TypeScript, ESLint, Expo compatibility, and Android export. |
-| Android emulator | Beta 0.2.0 installed over Beta 0.1, kept existing records, opened all five tabs, read both dates from a test insurance PDF, and delivered document and warranty reminders that opened the matching records. |
-| Fuel data | The beta checks ForceGT on launch or resume, at most once per 24 hours automatically while active. Coverage and observation freshness vary. City prices are regional references. Confirm outlet prices and fuel availability with the retailer. |
-| Routing | The public beta keeps new road routing disabled pending an authorized provider. External station directions and access to saved trips remain available. |
+| Build | Signed Android APK, package and certificate verified. TypeScript, ESLint, Expo compatibility, and all 143 automated tests passed. |
+| Android upgrade | The signed 1.0.0 APK updated Beta 0.2.0 in place on the Android Studio emulator. Vehicle, refill, service, warranty, and Wallet records survived. |
+| Offline | Cold launch, Wallet PDF opening, and fresh PDF date scanning passed on the emulator with networking disabled. |
+| Device workflows | The virtual camera returned a photo to receipt review. Both expiry notifications arrived in a clock-controlled emulator test, and tapping the document alert opened the matching record. |
+| Fuel data | Mapped stations and regional fuel references depend on provider coverage. Stable Android excludes ForceGT outlet observations. Confirm availability and prices at the outlet. |
+| Routing | In-app road routing stays disabled. External directions and saved-trip access remain available. |
 
-**Phase 8B is complete for the Android emulator beta.** Document and warranty reminders passed end to end. The Beta 0.1 freeze did not recur in Beta 0.2.0 emulator runs. Physical-device profiling and follow-up on the earlier freeze are part of the stable release checklist. See the [verification evidence and remaining checks](docs/PHASE_8B_ANDROID_BETA_REVIEW.md) and [full roadmap](docs/CURRENT_ROADMAP.md).
-
-**Phase 8C is in progress.** The [stable release checklist](docs/PHASE_8C_STABLE_RELEASE.md) tracks device verification, accessibility, signing and upgrades, privacy, and production routing. The Android 1.0.0 candidate uses the existing beta package and signing identity for an in-place upgrade. In-app routing stays disabled. Beta 0.2.0 is the current download until candidate verification and publication.
+Physical-device performance, GPS accuracy, camera quality, and iOS remain unverified. The [Phase 8C release record](docs/PHASE_8C_STABLE_RELEASE.md) lists the checks and limits. [Previous Android beta](docs/ANDROID_BETA_0_2_0.md) · [Project roadmap](docs/CURRENT_ROADMAP.md)
 
 ## 🛠️ Develop locally
 
