@@ -1,6 +1,6 @@
 # Current execution roadmap
 
-The signed Android Beta 0.1 is published; Beta 0.1.1 is being prepared. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals and the [README](../README.md) for verification status.
+The signed Android Beta 0.1 is published. Beta 0.1.1 is built and signature-verified locally; emulator runtime verification and publication remain pending. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals and the [README](../README.md) for verification status.
 
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |

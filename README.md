@@ -12,14 +12,14 @@
 ## 📲 Android Beta 0.1.1
 
 > [!IMPORTANT]
-> Beta 0.1 is published. Beta 0.1.1 is being prepared with on-device PDF date scanning, the daily ForceGT catalogue check for public beta, and the updated DriveSentry icon. Phase 8B optimization remains underway.
+> Beta 0.1 is published. The signed Beta 0.1.1 APK is built locally with on-device PDF date scanning, a foreground daily ForceGT catalogue check, and the updated DriveSentry icon. It is awaiting emulator installation verification and publication. Phase 8B optimization remains underway.
 
 | Release detail | Value |
 | --- | --- |
-| Tag and version | `v0.1.1-beta` · Android version `0.1.1` · version code `2` (upcoming) |
+| Tag and version | `v0.1.1-beta` · Android version `0.1.1` · version code `2` |
 | Package | `com.drivesentry.beta` |
-| Artifact | Signed standalone APK · ARM64 and x86_64 · size and checksum published with the release |
-| Verification | 143 automated tests passed at the current source checkpoint. PDF native scanning and the Beta 0.1.1 APK are pending build and emulator verification. |
+| Artifact | Signed standalone APK built locally · ARM64 and x86_64 · 104,157,299 bytes · SHA-256 `259c52c01426e65b28f2afdfab2eb824b5144d1ee278082f5343ef285024c40d` |
+| Verification | APK signature verified with the existing Beta certificate. 143 automated tests, TypeScript, ESLint, Expo compatibility, and Android export passed at the source checkpoint. Standalone install and native PDF runtime verification are pending. |
 
 1. After publication, download the APK and its checksum. Compare the APK's SHA-256 with the value in `SHA256SUMS.txt`. On Windows, use `Get-FileHash .\DriveSentry-Beta-0.1.1.apk -Algorithm SHA256`.
 2. Open the APK on Android. If prompted, allow installation from the app that opened it, then install DriveSentry Beta.
