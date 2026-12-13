@@ -121,8 +121,10 @@ try {
     if ($LASTEXITCODE) { throw 'Frozen dependency installation failed.' }
     # SDK 58 codegen resolves junction targets to their physical drive.
     # Keep the OCR debug dependency tree on the mapped drive for relative paths.
-    if (!$OcrDevelopment) {
-        # Keep native dependency paths short for the existing release build.
+    if (!$OcrDevelopment -and !$Beta) {
+        # Keep the academic native dependency paths short. For beta, retain a
+        # single substituted drive root so Windows React Native codegen does
+        # not compare Z:-rooted codegen paths with D:-rooted junction targets.
         $dependencies = $mappedDrive + '\p'
         New-Item -ItemType Directory -Path $dependencies | Out-Null
         $sourceRoot = [IO.Path]::GetFullPath((Join-Path $BuildRoot 'node_modules')).TrimEnd('\') + '\'
