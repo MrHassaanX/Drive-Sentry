@@ -10,12 +10,14 @@
 
 ## 📲 Get the app
 
-**[Download DriveSentry 1.0.1 APK](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v1.0.1/DriveSentry-1.0.1.apk)** · [SHA-256 checksum](https://github.com/MrHassaanX/Drive-Sentry/releases/download/v1.0.1/SHA256SUMS.txt) · [Release notes](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.1)
+**[Download the latest stable Android APK](https://github.com/MrHassaanX/Drive-Sentry/releases/latest)** · The release page also includes `SHA256SUMS.txt` and release notes.
 
 Verify the APK with the SHA-256 file. **Install the update over your existing DriveSentry app without uninstalling it.** The signed update uses the same Android package and certificate as 1.0.0 and the beta. The standalone APK supports ARM64 and x86_64 and needs no development server.
 
 > [!NOTE]
 > Android 1.0.1 restores the nationwide ForceGT catalogue and improves start and expiry date detection on insurance PDFs. The in-place Android emulator upgrade preserved the existing vehicle and Wallet records. See the [release record](docs/PHASE_8C_STABLE_RELEASE.md) for verification details.
+
+From Android **1.0.2**, DriveSentry checks GitHub for a newer published stable APK on open and when returning to the app. If it confirms a newer version, the update screen stays in place until the new APK is installed. The download uses GitHub Releases and Android confirms the installation. Releases before 1.0.2 require a one-time manual download to get the update screen. A first offline launch can still open the garage when the app has never confirmed a newer version.
 
 ## 🚗 What you can do
 
@@ -28,9 +30,15 @@ Verify the APK with the SHA-256 file. **Install the update over your existing Dr
 | **E0 Finder** | Browse stations with evidence for ethanol-free fuel. Call the outlet to confirm availability before travelling. |
 | **Trip Planner and reports** | Estimate trip fuel costs, reopen saved itineraries offline, and export ownership records as CSV or PDF. |
 
+### Log a refill without a bill
+
+From Android **1.0.2**, choose **Fuel → Scan fuel photo → Pump display** to take or upload a photo after filling. If the first read is incomplete, the Android scanner tries two additional contrast-enhanced views on the device. Review the suggested amount, quantity and unit price. Enter the actual date, time, odometer and fill type before saving. Reflective displays can still require manual entry. [Scan and review guidance](docs/PHASE_6_OCR_SERVICE_INTELLIGENCE.md)
+
+If you forgot the photo, use **Log manually** with the details you know. If all you can verify is the payment, add an **Other** expense with a fuel note under **Ownership costs**. That amount appears in ownership spending without adding a refill to the mileage calculation. Remove the expense if you later log the full refill.
+
 ## ⛽ Fuel data and routing
 
-DriveSentry 1.0.1 checks the published ForceGT catalogue when the app opens or resumes, at most once every 24 hours automatically while active. The catalogue covers all available ForceGT geographic shards across India. Prices appear for outlets where the source reports them. Previously downloaded results can be read offline. Outlet cards keep the source and observation date so you can tell when each price was captured. Confirm current prices at the pump. [ForceGT data and provenance](https://github.com/ForceGT/india-fuel-pumps#provenance--license)
+DriveSentry checks the published ForceGT catalogue when the app opens or resumes, at most once every 24 hours automatically while active. The catalogue covers all available ForceGT geographic shards across India. Prices appear for outlets where the source reports them. Previously downloaded results can be read offline. Outlet cards keep the source and observation date so you can tell when each price was captured. Confirm current prices at the pump. [ForceGT data and provenance](https://github.com/ForceGT/india-fuel-pumps#provenance--license)
 
 In-app road routing is disabled in stable builds. External directions and saved trips are available.
 

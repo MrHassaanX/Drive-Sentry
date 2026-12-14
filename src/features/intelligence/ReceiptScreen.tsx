@@ -15,7 +15,7 @@ import { listMaintenanceSchedules } from '../maintenance/repository';
 import type { MaintenanceRecord, MaintenanceSchedule } from '../maintenance/types';
 import { commitAttachment } from '../ownership/attachmentType';
 import { discardAttachment, persistAttachment } from '../ownership/files';
-import { chooseReceipt, nativeOcrAvailable, recognizeReceipt, validateReceiptImage } from './ocr';
+import { chooseReceipt, nativeOcrAvailable, recognizePumpPhoto, recognizeReceipt, validateReceiptImage } from './ocr';
 import { parseReceipt, singleCandidate, type LineItem, type ParsedReceipt, type ReceiptField } from './parsing';
 import { DuplicateReceiptError, readServiceIntelligence, saveReviewedReceipt, type ReviewInput } from './receiptRepository';
 import { receiptTransaction } from './transaction';
@@ -25,8 +25,9 @@ type Draft = Partial<Record<ReceiptField | 'category' | 'fill', string>>;
 const emptyItem: LineItem = { description: '', quantity: '', cost: '' };
 
 export default function ReceiptScreen() {
-  const { kind: param } = useLocalSearchParams<{ kind?: 'fuel' | 'service' }>();
+  const { kind: param, photo } = useLocalSearchParams<{ kind?: 'fuel' | 'service'; photo?: 'pump' }>();
   const kind = param === 'service' ? 'service' : 'fuel';
+  const pump = kind === 'fuel' && photo === 'pump';
   const db = useSQLiteContext();
   const { vehicles, selectVehicle } = useSelectedVehicle();
   const { colors } = useAppTheme();
@@ -102,7 +103,7 @@ export default function ReceiptScreen() {
     locked.current = true;
     setBusy(true); setError(''); setImageError(''); setStatus('');
     try {
-      const file = await chooseReceipt(source);
+      const file = await chooseReceipt(source, pump);
       if (!file) return;
       await validateReceiptImage(file.uri, file.name);
       setAsset(file);
@@ -110,17 +111,21 @@ export default function ReceiptScreen() {
       setShowSources(false);
       setParsed(undefined); setRaw(''); setShowRaw(false); setItems([]); setDraft({}); setPrintedUnit('');
       setSchedule(''); setEditing(''); invalidate();
-      if (!nativeOcrAvailable) { setStatus('Image attached. Enter the receipt fields manually.'); return; }
+      if (!nativeOcrAvailable) { setStatus('Image attached. Enter the fields manually.'); return; }
       setStatus('Reading the image on this device…');
-      const text = await recognizeReceipt(file.uri);
-      const result = parseReceipt(text);
+      const { text, result } = pump ? await recognizePumpPhoto(file.uri)
+        : await recognizeReceipt(file.uri).then(text => ({ text, result: parseReceipt(text) }));
       setRaw(text); setParsed(result);
       const values = Object.fromEntries(Object.keys(result.fields).map(key => [key, singleCandidate(result, key as ReceiptField)])) as Draft;
       const inferredQuantity = values.quantity?.match(/^([\d.]+)\s+(kg|L)$/);
       if (inferredQuantity) { values.quantity = inferredQuantity[1]; setPrintedUnit(inferredQuantity[2]); }
       setDraft(values);
       if (kind === 'service') setItems(result.items);
-      setStatus(result.kind !== 'unknown' && result.kind !== kind
+      setStatus(pump
+        ? (result.kind === 'unknown'
+          ? 'The meter readings were unclear. Enter the values you can verify or crop the display from your gallery.'
+          : 'Compare the suggested readings with the display. Enter the refill date, time and vehicle odometer separately.')
+        : result.kind !== 'unknown' && result.kind !== kind
         ? 'The text looks like a different receipt type. Check the evidence before saving.'
         : 'Review each field. Choose a source value where the receipt is ambiguous.');
     } catch (cause) {
@@ -171,6 +176,7 @@ export default function ReceiptScreen() {
       await commitAttachment(asset ? () => persistAttachment(asset) : undefined, async attachment => {
         await receiptTransaction(db, tx => saveReviewedReceipt(tx, review, {
           attachment: attachment ?? null, fingerprint, reference: draft.reference ?? '', merchant: draft.merchant ?? '',
+          pumpDisplay: pump,
         }, override));
       }, discardAttachment);
       await selectVehicle(vehicle.id).catch(() => {});
@@ -188,7 +194,9 @@ export default function ReceiptScreen() {
   function field(key: keyof Draft, label: string, maxLength = 120) {
     const candidates = parsed?.fields[key as ReceiptField] ?? [];
     return <View style={{ gap: 6 }}>
-      <TextField label={label} value={draft[key] ?? ''} maxLength={maxLength} onChangeText={value => { if (key === 'quantity') setPrintedUnit(''); update(key, value); }} />
+      <TextField label={label} value={draft[key] ?? ''} maxLength={maxLength}
+        keyboardType={key === 'odometer' ? 'number-pad' : ['quantity', 'rate', 'total'].includes(key) ? 'decimal-pad' : undefined}
+        onChangeText={value => { if (key === 'quantity') setPrintedUnit(''); update(key, value); }} />
       {candidates.length > 0 && <>
         <Text style={{ color: colors.muted }}>{candidates.length > 1 ? 'Multiple possible values · choose or enter one' : 'Recognized candidate · verify against the image'}</Text>
         {candidates.map(candidate => <AppButton key={candidate.value}
@@ -210,35 +218,36 @@ export default function ReceiptScreen() {
   const reviewing = manual && !(busy && status.startsWith('Reading'));
   return <Screen footer={reviewing ? <AppButton label={duplicate ? 'Confirm separate transaction and save' : 'Confirm and save'}
     loading={busy} onPress={() => void save(duplicate)} /> : undefined}>
-    <PilotHeader title={kind === 'fuel' ? 'Scan receipt' : 'Scan service invoice'}
+    <PilotHeader title={pump ? 'Scan pump display' : kind === 'fuel' ? 'Scan fuel receipt' : 'Scan service invoice'}
       subtitle={reviewing ? 'Step 2 of 2 · Review and confirm' : 'Step 1 of 2 · Capture or import'}
       onBack={() => router.canGoBack() ? router.back() : router.replace('/')}
       action={manual && <PilotIconButton label="Image options" icon="more" onPress={() => setShowSources(value => !value)} />} />
-    <View accessibilityRole="progressbar" accessibilityLabel="Receipt review steps" accessibilityValue={{ now: reviewing ? 2 : 1, min: 0, max: 2 }}
+    <View accessibilityRole="progressbar" accessibilityLabel="Photo review steps" accessibilityValue={{ now: reviewing ? 2 : 1, min: 0, max: 2 }}
       style={{ height: 5, backgroundColor: colors.surfaceRaised, borderRadius: 3, overflow: 'hidden' }}>
       <View style={{ height: '100%', backgroundColor: colors.teal, width: reviewing ? '100%' : '50%' }} />
     </View>
     <PilotPanel>
       {!manual && <PilotText kind="section">Add a clear photo</PilotText>}
       {!manual && <PilotText tone="muted">Recognition runs on this device. You review the values before anything is saved.</PilotText>}
+      {pump && (!manual || showSources) && <PilotText tone="muted">After dispensing stops, frame the total paid, litres or kilograms, and price per unit. Avoid glare. If the display is small in the photo, crop around it.</PilotText>}
       {(!manual || showSources) && <>
         <ActionPair>
           <ActionSlot><PilotAction label="Take photo" icon="receipt" disabled={busy} onPress={() => void acquire('camera')} /></ActionSlot>
-          <ActionSlot><PilotAction label="Choose gallery image" icon="document" secondary disabled={busy} onPress={() => void acquire('gallery')} /></ActionSlot>
+          <ActionSlot><PilotAction label={pump ? 'Choose and crop photo' : 'Choose gallery image'} icon="document" secondary disabled={busy} onPress={() => void acquire('gallery')} /></ActionSlot>
         </ActionPair>
         <AppButton label="Choose image from files" variant="secondary" disabled={busy} onPress={() => void acquire('files')} />
         {!manual && <AppButton label="Enter details manually" variant="ghost" disabled={busy} onPress={() => setManual(true)} />}
       </>}
-      {!nativeOcrAvailable && <Text style={{ color: colors.muted }}>Native OCR requires the DriveSentry development build. Manual review and attachment saving are available here.</Text>}
-      {asset && <Image accessibilityLabel="Original receipt image" source={{ uri: asset.uri }} resizeMode="contain" style={{ height: 270, width: '100%' }} />}
+      {!nativeOcrAvailable && <Text style={{ color: colors.muted }}>On-device recognition requires a DriveSentry build with native OCR. You can still attach the photo and enter the details here.</Text>}
+      {asset && <Image accessibilityLabel={pump ? 'Original pump display photo' : 'Original receipt image'} source={{ uri: asset.uri }} resizeMode="contain" style={{ height: 270, width: '100%' }} />}
       {imageError ? <InlineMessage tone="error">{imageError}</InlineMessage> : null}
       {status ? <InlineMessage>{status}</InlineMessage> : null}
-      {busy && status.startsWith('Reading') && <LoadingState label="Recognizing receipt text…" />}
+      {busy && status.startsWith('Reading') && <LoadingState label={pump ? 'Reading pump display…' : 'Recognizing receipt text…'} />}
       {raw ? <AppButton label={showRaw ? 'Hide recognized text' : 'Show recognized text'} variant="ghost" onPress={() => setShowRaw(value => !value)} /> : null}
       {showRaw && <Text selectable style={{ color: colors.muted }}>{raw}</Text>}
     </PilotPanel>
     {reviewing && <>
-    <SectionTitle title="Confirm extracted details" />
+    <SectionTitle title="Review record details" />
     <Reveal><Card>
       <ChoiceField label="Confirm vehicle" value={vehicleId} options={vehicles.map(item => ({ value: String(item.id), label: item.name }))}
         onChange={id => {
@@ -254,17 +263,17 @@ export default function ReceiptScreen() {
           ...serviceData.records.slice(0, 20).map(item => ({ value: String(item.id), label: item.service_date + ' · ' + item.category }))]} onChange={selectPrevious} />}
       {field('merchant', kind === 'fuel' ? 'Pump or merchant' : 'Workshop')}
       {field('reference', kind === 'fuel' ? 'Transaction reference' : 'Invoice number', 100)}
-      {field('registration', 'Printed registration (review only)', 25)}
+      {!pump && field('registration', 'Printed registration (review only)', 25)}
       {field('date', 'Date (YYYY-MM-DD)', 10)}
       {kind === 'fuel' && field('time', 'Time (24-hour HH:MM)', 5)}
       {field('odometer', 'Recorded odometer (km)', 12)}
       {kind === 'fuel' ? <>
-        {field('fuel', 'Printed fuel type (optional)', 20)}
+        {!pump && field('fuel', 'Printed fuel type (optional)', 20)}
         {field('quantity', 'Fuel quantity (' + (vehicle ? unit : 'select a vehicle') + ')', 12)}
         {field('rate', 'Printed unit price in INR (review only)', 14)}
         <ChoiceField label="Tank fill" value={draft.fill ?? ''} options={[{ value: 'full', label: 'Full tank' }, { value: 'partial', label: 'Partial refill' }]}
           onChange={value => update('fill', value)} />
-        {hasUnitConflict && <InlineMessage tone="error">The printed unit differs from the selected vehicle. Check the receipt, vehicle and quantity.</InlineMessage>}
+        {hasUnitConflict && <InlineMessage tone="error">The detected unit differs from the selected vehicle. Check the image, vehicle and quantity.</InlineMessage>}
         {amountConflict && <InlineMessage>Quantity × unit price differs from the total by over ₹1. Review any discounts, tax or rounding.</InlineMessage>}
       </> : <>
         {field('category', 'Service category', 80)}

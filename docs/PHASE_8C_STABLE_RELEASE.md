@@ -1,5 +1,11 @@
 # Phase 8C stable release readiness
 
+## Android 1.0.2 update flow
+
+Stable Android builds starting with 1.0.2 check the project's latest public stable GitHub release. They require a newer semantic version and its uploaded, correctly named official APK before displaying the update screen. Drafts, prereleases and releases without the APK cannot block use. A confirmed newer version is cached locally. A first launch without a verified newer release can continue offline. GitHub only receives the release lookup. Android presents the installation confirmation.
+
+Publish subsequent stable releases with a `vMAJOR.MINOR.PATCH` tag and an uploaded `DriveSentry-MAJOR.MINOR.PATCH.apk` signed by the existing public release certificate. Reuse package `com.drivesentry.beta` and increment the Android version code. Verify the APK before setting the release to Latest. Versions older than 1.0.2 need a one-time manual install of an update-enabled APK. In-app routing stays disabled.
+
 The signed [Android 1.0.0 stable release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.0) was published after emulator verification. The release tag points to build commit `e452c7f01a75a0fa3616a0264034904bd56515fe`. The APK is 104,206,451 bytes. Its SHA-256 is `5becf1eb5c444f871d13b9901f956450d1b6311037ec84e5962a9f8f68880a0b`.
 
 ## Android 1.0.1 stable patch

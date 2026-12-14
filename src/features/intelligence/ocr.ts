@@ -4,11 +4,15 @@ import * as Picker from 'expo-image-picker';
 import * as Documents from 'expo-document-picker';
 import { Platform } from 'react-native';
 import { maximumAttachmentBytes, verifiedExtension } from '../ownership/attachmentType';
+import { completePumpScan, parsePumpDisplay, reviewPumpScans } from './pumpDisplay';
 
-const engine = requireOptionalNativeModule<{ recognize(uri: string): Promise<string> }>('DriveSentryOcr');
+const engine = requireOptionalNativeModule<{
+  recognize(uri: string): Promise<string>;
+  recognizePumpDisplay?(uri: string): Promise<string[]>;
+}>('DriveSentryOcr');
 export const nativeOcrAvailable = !!engine;
 
-export async function chooseReceipt(source: 'camera' | 'gallery' | 'files') {
+export async function chooseReceipt(source: 'camera' | 'gallery' | 'files', cropPumpDisplay = false) {
   if (source === 'files') {
     const result = await Documents.getDocumentAsync({
       type: ['image/jpeg', 'image/png', 'image/webp'], copyToCacheDirectory: Platform.OS !== 'android',
@@ -18,11 +22,12 @@ export async function chooseReceipt(source: 'camera' | 'gallery' | 'files') {
   if (source === 'camera' && !(await Picker.requestCameraPermissionsAsync()).granted) {
     throw Error('Allow camera access to take a photo, or choose an existing image.');
   }
-  const options: Picker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
+  const options: Picker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, allowsEditing: cropPumpDisplay };
   const result = await (source === 'camera' ? Picker.launchCameraAsync(options) : Picker.launchImageLibraryAsync(options));
   if (result.canceled) return;
   const image = result.assets[0];
-  return { name: image.fileName ?? image.uri.split('/').at(-1) ?? '', uri: image.uri, size: image.fileSize, mimeType: image.mimeType, lastModified: 0 };
+  const name = (cropPumpDisplay ? image.uri.split('/').at(-1) : image.fileName) ?? image.uri.split('/').at(-1) ?? '';
+  return { name, uri: image.uri, size: image.fileSize, mimeType: image.mimeType, lastModified: 0 };
 }
 
 export async function validateReceiptImage(uri: string, name: string) {
@@ -45,3 +50,12 @@ export async function recognizeText(uri: string) {
 }
 
 export const recognizeReceipt = recognizeText;
+
+export async function recognizePumpPhoto(uri: string) {
+  const original = await recognizeText(uri).catch(() => '');
+  const initial = parsePumpDisplay(original);
+  const retries = completePumpScan(initial) ? [] : await engine?.recognizePumpDisplay?.(uri).catch(() => []) ?? [];
+  const texts = [original, ...retries.map(value => value.trim().slice(0, 24_000))];
+  if (!texts.some(Boolean)) throw Error('No readable text was found. Try cropping closer or enter the details manually.');
+  return { text: texts.filter(Boolean).join('\n\n'), result: reviewPumpScans([initial, ...texts.slice(1).map(parsePumpDisplay)]) };
+}

@@ -93,6 +93,8 @@ export function FuelEntryEditor({ entry, associatedVehicle }: { entry?: FuelEntr
       {!entry && <PilotPanel style={{ padding: 0 }}>
         <PilotRow title="Have a receipt?" detail="Scan it to fill in recognized details" icon="receipt"
           onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel' } })} />
+        <PilotRow title="Have a pump photo?" detail="Read the display and confirm the readings" icon="fuel"
+          onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel', photo: 'pump' } })} />
       </PilotPanel>}
       <SectionTitle title="Refill details" />
       {entry && entry.recorded_fuel_type !== vehicle.fuel_type
@@ -141,6 +143,11 @@ export function FuelEntryEditor({ entry, associatedVehicle }: { entry?: FuelEntr
           <PilotText kind="label">A full tank helps calculate mileage</PilotText>
           <PilotText tone="muted">Choose the actual fill type. Mileage uses two full tanks and all saved refills between them.</PilotText>
         </PilotPanel>
+        {!entry && <PilotPanel>
+          <PilotText kind="label">Only know what you paid?</PilotText>
+          <PilotText tone="muted">Check your payment history for the amount. Add it as an Other expense with a fuel note in Ownership costs. If you later log the full refill, remove the expense to avoid counting it twice.</PilotText>
+          <AppButton label="Open Ownership costs" variant="secondary" onPress={() => router.push('/ownership')} />
+        </PilotPanel>}
       </KeyboardAvoidingView>
     </Screen>
   );

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { likelyDuplicate, parseReceipt, receiptDate, singleCandidate } from '../src/features/intelligence/parsing.ts';
+import { completePumpScan, parsePumpDisplay, reviewPumpScans } from '../src/features/intelligence/pumpDisplay.ts';
 import { warrantyExpiry, warrantyStatus } from '../src/features/intelligence/warranties.ts';
 import { defaultRule, normalizeComponent, repairInsights } from '../src/features/intelligence/repairs.ts';
 import { planReminders, reminderChanges } from '../src/features/ownership/reminderPlan.ts';
@@ -29,6 +30,45 @@ test('diesel and CNG keep physical units and Indian comma totals', () => {
   const cng = parse('CNG 4.521 kgs\nTotal ₹500.00');
   assert.equal(singleCandidate(cng, 'quantity'), '4.521 kg');
   assert.equal(singleCandidate(cng, 'odometer'), '');
+});
+
+test('printed pump receipts recognize parenthesized units and ignore lifetime totals', () => {
+  const result = parse('Example Petroleum\nProduct: Petrol\nRate(Rs/L): 110.46\nVolume(L): 00002.71\nAmount(Rs): 00299.35\nAtot: 00123456.78\nVtot: 0006789.01');
+  assert.equal(singleCandidate(result, 'quantity'), '2.71 L');
+  assert.equal(singleCandidate(result, 'rate'), '110.46');
+  assert.equal(Number(singleCandidate(result, 'total')), 299.35);
+});
+
+test('pump display preserves labelled readings without taking density or fuel type from cabinet text', () => {
+  const result = parsePumpDisplay('ENSURE ZERO BEFORE DELIVERY\n1,010.52 ₹\n9.15 Litre\n751.9 Density Kg/m³\n110.44 ₹/Litre\nDIESEL\nPETROL\nDate 14/12/26');
+  assert.deepEqual(Object.fromEntries(Object.keys(result.fields).map(field => [field, singleCandidate(result, field)])), {
+    total: '1010.52', quantity: '9.15 L', rate: '110.44',
+  });
+  assert.equal(singleCandidate(parsePumpDisplay('Amount: 500.00\n5.250 kg\nRs/kg: 95.24'), 'quantity'), '5.250 kg');
+});
+
+test('pump display matches detached digits only when the sale is unambiguous', () => {
+  const result = parsePumpDisplay('₹\n1010.52\n9.15\nLitre\n751.9\nDensity kg/m3\n110.44 ₹/Litre');
+  assert.equal(singleCandidate(result, 'total'), '1010.52');
+  assert.equal(singleCandidate(result, 'quantity'), '9.15 L');
+  const ambiguous = parsePumpDisplay('Litre\n1010.52\n9.15\n110.44 ₹/Litre\n552.20\n5.00');
+  assert.equal(singleCandidate(ambiguous, 'total'), '');
+  assert.equal(singleCandidate(ambiguous, 'quantity'), '');
+  assert.deepEqual(parsePumpDisplay('1010.52\n9.15\n110.44').fields, {});
+  assert.deepEqual(parsePumpDisplay('751.9\nDensity kg/m3\nDIESEL').fields, {});
+});
+
+test('enhanced OCR prefers a coherent reading and keeps conflicting passes for review', () => {
+  const unclear = parsePumpDisplay('Litre\n915\nDensity');
+  const enhanced = parsePumpDisplay('Amount 845.75\n8.50 L\nRate 99.50');
+  const alternate = parsePumpDisplay('Amount 995.00\n10.00 L\nRate 99.5');
+  assert.equal(completePumpScan(unclear), false);
+  assert.equal(completePumpScan(enhanced), true);
+  assert.deepEqual(reviewPumpScans([unclear, enhanced]), enhanced);
+  const conflict = reviewPumpScans([unclear, enhanced, alternate]);
+  assert.equal(singleCandidate(conflict, 'total'), '');
+  assert.equal(singleCandidate(conflict, 'quantity'), '');
+  assert.equal(Number(singleCandidate(conflict, 'rate')), 99.5);
 });
 
 test('missing and conflicting fuel fields require manual review', () => {

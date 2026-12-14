@@ -16,6 +16,7 @@ import { useAppTheme } from '../hooks/useAppTheme';
 import OwnershipRuntime from '../features/ownership/OwnershipRuntime';
 import { cleanWalletFiles } from '../features/ownership/files';
 import { FuelCatalogueRuntime } from '../features/stations/FuelCatalogueRuntime';
+import { AndroidUpdateGate } from '../features/updates/AndroidUpdateGate';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -82,6 +83,7 @@ export default function RootLayout() {
               <Stack.Screen name="maintenance/schedule/[id]/edit" />
             </Stack>
             </Animated.View>
+            <AndroidUpdateGate />
           </SelectedVehicleProvider>
         </SQLiteProvider>
       )}

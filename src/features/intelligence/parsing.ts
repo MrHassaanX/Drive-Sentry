@@ -64,11 +64,16 @@ export function parseReceipt(text: string, today = localDate()): ParsedReceipt {
         add('quantity', match[1] + (/^k/i.test(match[2]) ? ' kg' : ' L'), original);
         fuelLines++;
       }
+      const labelledQuantity = /^(?:volume|quantity)\s*\(\s*(l|litres?|liters?|ltr|kg|kilograms?)\s*\)\s*[:=]?\s*(\d+(?:\.\d{1,3})?)$/i.exec(line);
+      if (labelledQuantity && Number(labelledQuantity[2]) > 0 && Number(labelledQuantity[2]) <= 1000) {
+        add('quantity', labelledQuantity[2].replace(/^0+(?=\d)/, '') + (/^k/i.test(labelledQuantity[1]) ? ' kg' : ' L'), original);
+        fuelLines++;
+      }
     }
     if (/\b(?:rate|unit price|price per)\b/i.test(line)) add('rate', amount, original);
     const isSummary = /\b(?:sub\s*total|taxable|cgst|sgst|igst|gst|tax|discount|change|balance|rate|unit price|cash tendered)\b/i.test(line)
       && !/\b(?:grand total|total payable|net payable|amount paid|total amount)\b/i.test(line);
-    if (!isSummary && !/^total\s+(?:items?|quantity|litres?|kg|units?)\b/i.test(line) && /^(?:(?:grand|net|final)\s+)?(?:total(?: amount| paid| payable)?|amount(?: paid| payable)?|net payable)\s*(?:[:=\-]|\s|₹)/i.test(line)) {
+    if (!isSummary && !/^total\s+(?:items?|quantity|litres?|kg|units?)\b/i.test(line) && /^(?:(?:grand|net|final)\s+)?(?:total(?: amount| paid| payable)?|amount(?: paid| payable)?|net payable)(?:\s*\(\s*(?:rs\.?|inr|₹)\s*\))?\s*(?:[:=\-]|\s|₹)/i.test(line)) {
       add('total', amount, original);
     }
     if (/\b(?:cgst|sgst|igst|gst|tax)\b/i.test(line)) add('gst', amount, original);

@@ -2,11 +2,21 @@
 
 ## Scan and review
 
-Fuel → **Scan Fuel Receipt** and Maintenance → **Scan Service Bill** accept a camera photo, gallery image, or JPEG, PNG or WebP from Files. Camera permission is requested when the user taps **Take photo**. Images must be no larger than 20 MB and 32 megapixels for OCR. File selection and manual entry work in Expo Go.
+Fuel → **Scan fuel photo** and Maintenance → **Scan Service Bill** accept a camera photo, gallery image, or JPEG, PNG or WebP from Files. Camera permission is requested when the user taps **Take photo**. Images must be no larger than 20 MB and 32 megapixels for OCR. File selection and manual entry work in Expo Go.
 
 The separately testable parser recognizes common printed English/Latin-script Indian receipt layouts. It looks for merchant and date, reference, registration, odometer, fuel product and quantity in litres or kilograms, unit price and total. Service review can show parts, labour, GST, discounts and editable invoice lines. Ambiguous values remain blank until reviewed. A difference over ₹1 between a printed rate and total, or between service lines and total, prompts review and allows legitimate tax, discount, rounding or incomplete lines. Wallet links store the source image and reviewed reference. Raw OCR text, printed registration and review-only subtotal evidence stay in memory.
 
 Confirm the vehicle, recorded date and odometer, quantity and total, and full or partial refill for fuel. Scan results never supply fill status. For service, choose a category and verify the workshop, date, amount and line items. An existing record or schedule is affected only when explicitly selected. Same-vehicle image fingerprints, dated references and matching record details raise a warning before a separate save can be confirmed. Blurry photos, unsupported scripts and multi-column invoices may need substantial correction. Enter missing values manually.
+
+### Fuel pump display
+
+Choose **Pump display** for a photo taken after dispensing stops. Frame the paid amount, delivered quantity and unit rate closely and avoid glare. The camera and gallery flows offer a crop step for the display. The separate parser reads those fields using the existing local OCR engine. It ignores density and does not use cabinet placards to determine fuel type. If OCR separates the labels from the digits, the parser suggests loose numbers only when a single interpretation agrees with the known unit and the printed amount. Confirm the values on the image and enter the actual date, time, odometer and tank fill. Unreadable readings can be entered manually. The photo is linked in the Wallet as a **Fuel pump photo**.
+
+If you have neither bill nor photo, log the refill manually when you know its actual details. If you only know the amount paid, you can record it as an Other expense with a fuel note. That expense contributes to ownership spending and does not enter mileage calculations. For a missed refill, mileage for the surrounding full-tank interval may be unreliable. Remove the expense if you later record the full refill to avoid counting it twice.
+
+Android 1.0.2 adds two bounded on-device recognition passes for incomplete pump scans on API 28 and newer. These use local contrast correction on the full photo and on a central crop. Each pass is evaluated separately against the sale arithmetic. Conflicting complete readings remain review choices. Android image processing shares the existing ML Kit model. The iOS build continues to use its original image recognition path.
+
+This is a post-1.0.1 source change with no new database migration. TypeScript, ESLint and 151 automated tests passed at this checkpoint, including cases for labelled readings, detached labels, conflicting readings, and printed receipt units. The Android API 37 emulator used the existing native development APK with the updated JavaScript bundle. The Files picker imported a clear synthetic display and on-device OCR prefilled ₹845.75, 8.50 L and ₹99.50/L. A real reflective LCD stayed unclear both after Files import and after gallery cropping. The app left the readings blank for manual entry. No test refill was saved. Physical camera capture and iOS behavior remain unverified for this change.
 
 ## On-device engines and privacy
 

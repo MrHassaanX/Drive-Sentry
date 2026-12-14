@@ -34,6 +34,7 @@ export default function FuelScreen() {
   const { selectedVehicle: vehicle } = useSelectedVehicle();
   const { entries, insights, isLoading, error, refresh } = useFuelEntries();
   const [actionError, setActionError] = useState('');
+  const [photoOptions, setPhotoOptions] = useState(false);
   const [panel, setPanel] = useState<'history' | 'analytics' | FuelEntry>();
   const [limit, setLimit] = useState(20);
   const close = () => setPanel(undefined);
@@ -91,10 +92,17 @@ export default function FuelScreen() {
     </PilotPanel>}
     {(error || actionError) && <><InlineMessage tone="error">{actionError || error}</InlineMessage>{error && <PilotAction label="Reload fuel records" secondary onPress={refresh} />}</>}
     <ActionPair>
-      <ActionSlot><PilotAction icon="plus" label="Log fuel" disabled={vehicle?.fuel_type === 'electric'}
+      <ActionSlot><PilotAction icon="plus" label="Log manually" disabled={vehicle?.fuel_type === 'electric'}
         onPress={() => router.push(vehicle ? '/fuel/new' : '/vehicles/new')} /></ActionSlot>
-      <ActionSlot><PilotAction icon="receipt" label="Scan receipt" secondary onPress={() => router.push({ pathname: '/receipt', params: { kind: 'fuel' } })} /></ActionSlot>
+      <ActionSlot><PilotAction icon="receipt" label="Scan fuel photo" secondary disabled={vehicle?.fuel_type === 'electric'}
+        onPress={() => setPhotoOptions(true)} /></ActionSlot>
     </ActionPair>
+    {photoOptions && <PilotSheet title="What are you scanning?" onClose={() => setPhotoOptions(false)}>
+      <PilotRow icon="receipt" title="Fuel receipt" detail="Scan a printed bill"
+        onPress={() => { setPhotoOptions(false); router.push({ pathname: '/receipt', params: { kind: 'fuel' } }); }} />
+      <PilotRow icon="fuel" title="Pump display" detail="Scan the pump meter after your refill"
+        onPress={() => { setPhotoOptions(false); router.push({ pathname: '/receipt', params: { kind: 'fuel', photo: 'pump' } }); }} />
+    </PilotSheet>}
     {vehicle?.fuel_type === 'electric' && <PilotText tone="muted">Charging records are unavailable. Saved refills can still be reviewed.</PilotText>}
     <SectionTitle title="Find fuel on the go" />
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

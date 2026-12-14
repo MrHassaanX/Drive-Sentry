@@ -13,7 +13,7 @@ export type ReceiptLink = { document_id: number; vehicle_id: number; fuel_id: nu
 export type ReviewInput =
   | { kind: 'fuel'; record: FuelEntryInput; date: string }
   | { kind: 'service'; record: MaintenanceRecordInput; items: LineItem[]; editingId?: number };
-type ReceiptData = { attachment: string | null; fingerprint: string | null; reference: string; merchant: string };
+type ReceiptData = { attachment: string | null; fingerprint: string | null; reference: string; merchant: string; pumpDisplay?: boolean };
 export class DuplicateReceiptError extends Error {
   constructor() { super('A similar receipt or record already exists for this vehicle. Check it before saving another.'); }
 }
@@ -68,8 +68,9 @@ export async function saveReviewedReceipt(db: SQLiteDatabase, review: ReviewInpu
   }
   if (previousLink && !receipt.attachment) return id;
   if (previousLink) await db.runAsync('DELETE FROM receipt_links WHERE service_id = ? AND vehicle_id = ?', id, vehicleId);
+  const title = review.kind === 'service' ? 'Service invoice' : receipt.pumpDisplay ? 'Fuel pump photo' : 'Fuel receipt';
   const docId = await saveDocument(db, {
-    vehicle_id: vehicleId, title: ((review.kind === 'fuel' ? 'Fuel receipt' : 'Service invoice') + (merchant ? ' · ' + merchant : '')).slice(0, 100),
+    vehicle_id: vehicleId, title: (title + (merchant ? ' · ' + merchant : '')).slice(0, 100),
     category: review.kind === 'fuel' ? 'Other' : 'Service-related document',
     description: '', issued_on: review.kind === 'fuel' ? review.date : review.record.serviceDate,
     expires_on: null, document_number: ref || null, attachment: receipt.attachment,

@@ -12,7 +12,7 @@
 | [4B · Indian Fuel Prices](PHASE_4B_INDIAN_FUEL_PRICES.md) | Source-attributed price observations, city references, and offline cache. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [4C · E0 Finder](PHASE_4C_PREMIUM_E0_FUEL_DISCOVERY.md) | Evidence-based fuel discovery with grade and outlet checks. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [5 · Ownership](PHASE_5_OWNERSHIP.md) | Document Wallet, expiry settings, expenses, and PDF/CSV exports. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
-| [6 · OCR and Service Intelligence](PHASE_6_OCR_SERVICE_INTELLIGENCE.md) | Native OCR, editable receipt review, warranties, and repeat-repair rules. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
+| [6 · OCR and Service Intelligence](PHASE_6_OCR_SERVICE_INTELLIGENCE.md) | Native OCR, pump-photo and receipt review, warranties, and repeat-repair rules. Android 1.0.2 adds on-device contrast enhancement for dispenser photos. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [7 · Smart Trip Planner](PHASE_7_SMART_TRIP_PLANNER.md) | Multi-stop routes, fuel estimates, corridor search, and offline saved trips. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8A · V2 redesign](PHASE_8A_V2.md) | Redesigned navigation, themes, charts, timelines, and forms. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |
 | [8B · Testing and optimization](PHASE_8B_ANDROID_BETA_REVIEW.md) | Provider review, Android upgrade and tab smoke test, native PDF date scan, and document and warranty reminder delivery and tap navigation are verified on the emulator. The earlier ANR did not recur. Physical-device profiling and ANR follow-up are tracked in 8C. | ✅ Emulator scope complete | [MrHassaanX](https://github.com/MrHassaanX) |

@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
+import android.os.Build
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -16,6 +17,36 @@ import java.io.File
 class DriveSentryOcrModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("DriveSentryOcr")
+    AsyncFunction("recognizePumpDisplay") { value: String, promise: Promise ->
+      val context = appContext.reactContext
+      val uri = Uri.parse(value)
+      if (context == null || Build.VERSION.SDK_INT < 28 || (uri.scheme != "file" && uri.scheme != "content")) {
+        promise.resolve(emptyList<String>())
+        return@AsyncFunction
+      }
+      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      val results = ArrayList<String>()
+      fun scan(pass: Int) {
+        if (pass == 2) {
+          recognizer.close()
+          promise.resolve(results)
+          return
+        }
+        val bitmap = try {
+          PumpDisplayImage.enhance(context.contentResolver, uri, center = pass == 1)
+        } catch (_: Exception) {
+          scan(pass + 1)
+          return
+        }
+        // Use a worker executor so the next enhancement does not run on the UI thread.
+        recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener(pumpExecutor) { task ->
+          bitmap.recycle()
+          if (task.isSuccessful) results.add(task.result.text)
+          scan(pass + 1)
+        }
+      }
+      pumpExecutor.execute { scan(0) }
+    }
     AsyncFunction("recognize") { value: String, promise: Promise ->
       val context = appContext.reactContext
       if (context == null) {
@@ -102,5 +133,9 @@ class DriveSentryOcrModule : Module() {
         }
       }
     }
+  }
+
+  private companion object {
+    val pumpExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
   }
 }
