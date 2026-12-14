@@ -1,6 +1,6 @@
 # Current execution roadmap
 
-[DriveSentry 1.0.1 for Android](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.1) restores the nationwide ForceGT outlet catalogue and improves insurance date recognition. It updates existing signed versions in place. In-app routing remains disabled. See the [Phase 8C release record](PHASE_8C_STABLE_RELEASE.md) for device coverage and remaining limitations. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
+[DriveSentry 1.0.2 for Android](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.2) adds pump-display scanning and in-app checks for future required stable updates. It updates existing signed versions in place. In-app routing remains disabled. See the [Phase 8C release record](PHASE_8C_STABLE_RELEASE.md) for device coverage and remaining limitations. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
 
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |

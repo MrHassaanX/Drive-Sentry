@@ -16,6 +16,8 @@ If you have neither bill nor photo, log the refill manually when you know its ac
 
 Android 1.0.2 adds two bounded on-device recognition passes for incomplete pump scans on API 28 and newer. These use local contrast correction on the full photo and on a central crop. Each pass is evaluated separately against the sale arithmetic. Conflicting complete readings remain review choices. Android image processing shares the existing ML Kit model. The iOS build continues to use its original image recognition path.
 
+On the signed 1.0.2 Android build, ML Kit again prefilled ₹845.75, 8.50 L and ₹99.50/L from the clear reference display. The supplied real photograph and its LCD close crop still failed to produce a complete reliable reading. The review screen remained available for manual entry, and no test refill was saved.
+
 This is a post-1.0.1 source change with no new database migration. TypeScript, ESLint and 151 automated tests passed at this checkpoint, including cases for labelled readings, detached labels, conflicting readings, and printed receipt units. The Android API 37 emulator used the existing native development APK with the updated JavaScript bundle. The Files picker imported a clear synthetic display and on-device OCR prefilled ₹845.75, 8.50 L and ₹99.50/L. A real reflective LCD stayed unclear both after Files import and after gallery cropping. The app left the readings blank for manual entry. No test refill was saved. Physical camera capture and iOS behavior remain unverified for this change.
 
 ## On-device engines and privacy
