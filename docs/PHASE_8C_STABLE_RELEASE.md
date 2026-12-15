@@ -1,5 +1,15 @@
 # Phase 8C stable release readiness
 
+## Android 1.0.3 outlet accuracy patch
+
+The [signed Android 1.0.3 release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.3) adds the [nationwide outlet location checks](FUEL_ASSISTANT_V3.md#fuel-outlet-location-checks). Its build source is `6fb7d3cfef1af4622333a03830d2f02ea30c2b39`. The 104,239,219-byte APK supports arm64-v8a and x86_64. It uses version code 7 and package `com.drivesentry.beta`. SHA-256 is `5c513dae2881f636c0c19d123268cffe3f5916c9d0e7f36cdcc244594c15901b`.
+
+The Android API 37 emulator accepted the same-certificate upgrade over 1.0.2. The original install timestamp, active vehicle, saved odometer, visible refill records, and Document Wallet entries matched the baseline.
+
+The signed build loaded the ForceGT catalogue generated on 14 December 2026 at 11:08 PM IST. Manual refresh advanced the on-device sync timestamp to 15 December at 2:35 PM IST. Mysuru displayed 33 outlets with reported petrol prices and 33 with reported diesel prices during the run. The supplemental OpenStreetMap lookup used saved results. Trip Planner confirmed that new in-app road routing had no configured provider.
+
+TypeScript, ESLint, all 157 automated tests, and Android release assembly passed. The catalogue tests cover the daily manifest interval, changed shards, and revalidation of saved results. Physical hardware and iOS were outside this verification.
+
 ## Android 1.0.2 update flow
 
 The signed APK and checksum are available from the [Android 1.0.2 stable release](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.2). GitHub reported matching SHA-256 digests for both uploaded assets.

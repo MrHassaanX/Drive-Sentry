@@ -2,7 +2,7 @@
 
 ## Fuel outlet location checks
 
-The post-1.0.2 development version checks ForceGT coordinates against exact city names, aliases, and PINs from the bundled GeoNames India database. A close match can support a price observation. A clear conflict excludes the ForceGT listing, while OpenStreetMap and other independent stations remain available. An outlet with insufficient location evidence stays visible without numeric prices. PIN points can represent district centres, so a close city match can tolerate moderate postal-coordinate drift. [GeoNames attribution](../THIRD_PARTY_NOTICES.md#geonames-india-gazetteer)
+Android 1.0.3 checks ForceGT coordinates against exact city names, aliases, and PINs from the bundled GeoNames India database. A close match can support a price observation. A clear conflict excludes the ForceGT listing, while OpenStreetMap and other independent stations remain available. An outlet with insufficient location evidence stays visible without numeric prices. PIN points can represent district centres, so a close city match can tolerate moderate postal-coordinate drift. [GeoNames attribution](../THIRD_PARTY_NOTICES.md#geonames-india-gazetteer)
 
 Prices and catalogue grade evidence stay attached to the original outlet identity and checked coordinates. When different ForceGT records are within 10 metres of each other, their prices and grade evidence are withheld. The same checks apply to nearby results and trip corridors.
 
