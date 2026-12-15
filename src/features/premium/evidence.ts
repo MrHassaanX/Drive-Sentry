@@ -1,5 +1,6 @@
 import type { Station } from '../stations/provider.ts';
 import { stationReferences } from '../stations/identity.ts';
+import { checkedOutletListing } from '../stations/indiaFuelPumps.ts';
 import { grades, type Grade } from './catalog.ts';
 
 type MappedGrade = Grade | 'octane95' | 'octane97' | 'octane98' | 'octane99' | 'octane100' | 'unspecified' | 'listed-premium';
@@ -64,7 +65,7 @@ export function gradeName(grade: MappedGrade) {
 }
 
 export function listingEvidence(station: Station): GradeEvidence[] {
-  const listing = station.outletListing;
+  const listing = checkedOutletListing(station);
   if (!listing) return [];
   return listing.products.filter(product => product.type === 'premium' && product.fuel === 'petrol').map(product => {
     const key = product.name.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/bsiv$/, '');

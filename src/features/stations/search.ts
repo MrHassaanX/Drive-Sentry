@@ -31,7 +31,8 @@ const asiaOpenStreetMap: Provider = {
   normalize,
   fetch: fetchAsiaOpenMap,
 };
-const indiaFuelPumps = createIndiaFuelPumps(indiaFuelPumpsBrands(true));
+const indiaFuelPumps = createIndiaFuelPumps(indiaFuelPumpsBrands(true), async keys =>
+  (await import('./indiaGazetteer.ts')).lookupIndiaPlaceAnchors(keys));
 export const getIndiaCatalogueCoverage = () => indiaFuelPumps.coverage();
 export const fetchCorridorOpenMap = (query: string, signal?: AbortSignal) =>
   (process.env.EXPO_PUBLIC_OVERPASS_URL ? fetchArea : fetchAsiaOpenMap).queryOverpass(query, signal);

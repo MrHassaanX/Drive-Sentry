@@ -40,6 +40,8 @@ If you forgot the photo, use **Log manually** with the details you know. If all 
 
 DriveSentry checks the published ForceGT catalogue when the app opens or resumes, at most once every 24 hours automatically while active. The catalogue covers all available ForceGT geographic shards across India. Prices appear for outlets where the source reports them. Previously downloaded results can be read offline. Outlet cards keep the source and observation date so you can tell when each price was captured. Confirm current prices at the pump. [ForceGT data and provenance](https://github.com/ForceGT/india-fuel-pumps#provenance--license)
 
+Android 1.0.3 cross-checks outlet coordinates against the bundled India place and PIN index. It excludes clear location conflicts and withholds prices when the location lacks corroboration or distinct outlet records overlap. [Fuel outlet location checks](docs/FUEL_ASSISTANT_V3.md#fuel-outlet-location-checks)
+
 In-app road routing is disabled in stable builds. External directions and saved trips are available.
 
 ## 🛡️ Privacy and platform status

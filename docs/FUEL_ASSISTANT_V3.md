@@ -1,5 +1,15 @@
 # Fuel Assistant V3
 
+## Fuel outlet location checks
+
+The post-1.0.2 development version checks ForceGT coordinates against exact city names, aliases, and PINs from the bundled GeoNames India database. A close match can support a price observation. A clear conflict excludes the ForceGT listing, while OpenStreetMap and other independent stations remain available. An outlet with insufficient location evidence stays visible without numeric prices. PIN points can represent district centres, so a close city match can tolerate moderate postal-coordinate drift. [GeoNames attribution](../THIRD_PARTY_NOTICES.md#geonames-india-gazetteer)
+
+Prices and catalogue grade evidence stay attached to the original outlet identity and checked coordinates. When different ForceGT records are within 10 metres of each other, their prices and grade evidence are withheld. The same checks apply to nearby results and trip corridors.
+
+Manifest checks still use the 24-hour automatic interval and fetch changed shards on demand. Previously downloaded shards are checked locally before reuse. The app uses new cache keys for nearby and corridor results so the old records cannot bypass validation. Outlet capture dates and user records are preserved.
+
+TypeScript, ESLint and 157 automated tests passed. Live outlet-location checks used the 13 December 2026 ForceGT catalogue and the bundled India database. Within 5 km of six sampled centres, the guard excluded six records in Mysuru and five in Kolkata, and retained priced records in Mysuru, Bengaluru, Delhi, Mumbai, Kolkata and Guwahati. The two Mysuru IndianOil records with conflicting addresses were excluded. On the Android emulator, the development app refreshed Mysuru successfully on 14 December 2026 and still showed Vishwas Service Station's ₹110.44/L petrol and ₹98.39/L diesel observations dated 12 December. These checks flag discrepancies in source data. They do not independently verify an individual forecourt or its current selling price.
+
 ## Scope and profiles
 
 The academic profile reads the published ForceGT snapshot for HPCL, IndianOil, BPCL, Jio-bp, Nayara and Shell. It accepts positive INR prices attached to the original outlet ID and product with a capture timestamp. It also searches OpenStreetMap's Asia extract through the public [Dresel Overpass instance](https://ovp.dresel.systems/) for local searches through 10 km. Geoapify is optional. Without a key the 25 and 50 km views use the outlet catalogue. When the supplemental provider fails, the app retains catalogue results and labels partial coverage. The public release profile keeps the outlet catalogue disabled.

@@ -9,6 +9,7 @@ import { createIndiaFuelPumps, indiaFuelProduct, indiaFuelPumpsBrands, indiaFuel
 import { nearby } from '../src/features/stations/provider.ts';
 import { searchWithProvider } from '../src/features/stations/search.ts';
 import { listingEvidence, verifiedE0 } from '../src/features/premium/evidence.ts';
+import { checkOutletLocations } from '../src/features/stations/outletLocation.ts';
 
 function fixture(date = '2026-11-18') {
   return {
@@ -34,6 +35,7 @@ const sampleOutlet = {
 };
 const sampleOrigin = { latitude: 12.3052, longitude: 76.6552 };
 const approvedFixture = new Set(['HPCL']);
+const sampleLookup = async () => new Map([['mysuru', [{ ...sampleOrigin, population: 800_000 }]]]);
 
 test('academic and beta outlet observations use the published catalogue while the generic release keeps it disabled', () => {
   assert.deepEqual([...indiaFuelPumpsBrands(true)], ['HPCL', 'IOCL', 'BPCL', 'JioBP', 'Nayara', 'Shell']);
@@ -50,14 +52,14 @@ test('India Fuel Pumps validates the manifest and selects only geographically re
   assert.throws(() => parseIndiaFuelIndex({ ...sampleIndex, shards: [{ ...sampleShard, file: '../index.json' }] }), /Invalid/);
 });
 
-test('a newly generated catalogue leaves a four-day-old pump observation stale', () => {
+test('a newly generated catalogue leaves a four-day-old pump observation stale', async () => {
   const generatedAt = '2026-11-28T10:16:06.318Z';
   const checkedAt = '2026-11-28T16:00:00Z';
   const capturedAt = '2026-11-24T14:58:00.275Z';
   const [shard] = parseIndiaFuelIndex({ ...sampleIndex, generatedAt });
-  const [outlet] = readIndiaFuelShard({
+  const [outlet] = await checkOutletLocations(readIndiaFuelShard({
     prefix: shard.prefix, outlets: [{ ...sampleOutlet, capturedAt }],
-  }, shard, approvedFixture, checkedAt);
+  }, shard, approvedFixture, checkedAt), sampleLookup);
   const observed = outletPriceView(outlet.id, 'petrol', pricesForOutlet(outlet), Date.parse(checkedAt));
   assert.equal(observed.price.observedAt, capturedAt);
   assert.equal(observed.price.effectiveDate, null);
@@ -84,10 +86,10 @@ test('a search across a cell edge retains a successful shard and reports partial
   assert.equal(request.mock.callCount(), 3);
 });
 
-test('India Fuel Pumps verifies outlet provenance, classes, freshness and original product names', () => {
+test('India Fuel Pumps verifies outlet provenance, classes, freshness and original product names', async () => {
   const parse = (outlet, brands = approvedFixture) =>
     readIndiaFuelShard({ prefix: 'tdn', outlets: [outlet] }, sampleShard, brands, retrieved);
-  const [station] = parse(sampleOutlet);
+  const [station] = await checkOutletLocations(parse(sampleOutlet), sampleLookup);
   assert.equal(station.id, 'india-fuel-pumps/0123456789abcdef');
   assert.equal(station.references[0].omcOutlet, 'HPCL/001');
   assert.deepEqual(parse(sampleOutlet, new Set()), []);
@@ -117,7 +119,7 @@ test('India Fuel Pumps writes only approved local results and recovers the right
     if (url.endsWith(sampleShard.file)) return Response.json({ prefix: 'tdn', outlets: [sampleOutlet] });
     return Response.json({ prefix: 'tdr', outlets: [{ ...sampleOutlet, brand: 'BPCL' }] });
   });
-  const provider = createIndiaFuelPumps(approvedFixture);
+  const provider = createIndiaFuelPumps(approvedFixture, sampleLookup);
   assert.deepEqual((await createIndiaFuelPumps().fetch('12.31,76.66', 5)).data, []);
   assert.equal(request.mock.callCount(), 0);
   const rows = new Map();
@@ -156,8 +158,12 @@ test('India Fuel Pumps respects the public GitHub API rate-limit reset', async t
   assert.equal(request.mock.callCount(), 2);
 });
 
-test('outlet matching keeps price observations on their pump and sorting excludes old and premium prices', () => {
-  const [station] = readIndiaFuelShard({ prefix: 'tdn', outlets: [sampleOutlet] }, sampleShard, approvedFixture, retrieved);
+test('outlet matching keeps price observations on their pump and sorting excludes old and premium prices', async () => {
+  const pricedStation = async stationId => (await checkOutletLocations(
+    readIndiaFuelShard({ prefix: 'tdn', outlets: [{ ...sampleOutlet, stationId, outletId: stationId }] },
+      sampleShard, approvedFixture, retrieved), sampleLookup))[0];
+  const [station] = await checkOutletLocations(
+    readIndiaFuelShard({ prefix: 'tdn', outlets: [sampleOutlet] }, sampleShard, approvedFixture, retrieved), sampleLookup);
   const mapped = { ...station, id: 'mapped/a', source: 'Geoapify', outletListing: undefined, references: undefined };
   const other = { ...mapped, id: 'mapped/b', address: '2 Test Street', longitude: mapped.longitude + 0.00005 };
   const result = nearby([mapped, other, station], sampleOrigin, 5);
@@ -165,12 +171,15 @@ test('outlet matching keeps price observations on their pump and sorting exclude
   assert.equal(result.find(s => s.id === other.id).outletListing, undefined);
   assert.equal(pricesForOutlet(result.find(s => s.id === station.id))[0].providerOutletId, 'HPCL/001');
   assert.equal(matchOutletPriceLocation(station, [{ ...mapped, references: [{ id: 'other', source: 'Geoapify', omcOutlet: 'HPCL/999' }] }]), null);
-  const cheapest = { ...station, id: 'second', km: 2, outletListing: { ...station.outletListing,
+  const second = await pricedStation('1123456789abcdef');
+  const previous = await pricedStation('2123456789abcdef');
+  const cheapest = { ...second, km: 2, outletListing: { ...second.outletListing,
     products: [{ name: 'Petrol', fuel: 'petrol', type: 'petrol', paise: 9999 }] } };
-  const old = { ...cheapest, id: 'old', km: 0.5, outletListing: { ...cheapest.outletListing, capturedAt: '2026-11-16T00:00:00Z' } };
+  const old = { ...previous, km: 0.5, outletListing: { ...previous.outletListing, capturedAt: '2026-11-16T00:00:00Z',
+    products: cheapest.outletListing.products } };
   const rows = nearbyPriceRows([old, { ...station, km: 1 }, cheapest], 'petrol', true, retrievedMs);
   assert.equal(rows.comparable, true);
-  assert.deepEqual(rows.rows.map(row => row.station.id), ['second', station.id, 'old']);
+  assert.deepEqual(rows.rows.map(row => row.station.id), [cheapest.id, station.id, old.id]);
   assert.equal(nearbyPriceRows([old, { ...station, km: 1 }, cheapest], 'diesel', true, retrievedMs).comparable, false);
   const premium = nearbyPriceRows([{ ...station, km: 1 }], 'premium', true, retrievedMs);
   assert.deepEqual(premium.rows[0].quotes.map(row => row.price.productName), ['poWer100', 'TurboJet']);

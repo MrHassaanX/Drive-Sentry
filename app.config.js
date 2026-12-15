@@ -7,7 +7,7 @@ module.exports = ({ config }) => {
   const beta = profile === 'beta';
   const stable = profile === 'stable';
   const publicUpgrade = beta || stable;
-  const versionCode = stable ? 6 : 3;
+  const versionCode = stable ? 7 : 3;
   const ocrDevelopment = process.env.DRIVESENTRY_OCR_DEV === '1';
   if (publicUpgrade && ocrDevelopment) throw Error('Public distribution requires the standalone package.');
   const requestedRevision = process.env.DRIVESENTRY_BUILD_REVISION;
@@ -16,7 +16,7 @@ module.exports = ({ config }) => {
     ...config,
     name: beta ? 'DriveSentry Beta' : ocrDevelopment ? 'DriveSentry OCR Dev' : academic ? 'DriveSentry V3' : config.name,
     scheme: publicUpgrade ? 'drivesentry-beta' : ocrDevelopment ? 'drivesentry-ocr' : config.scheme,
-    version: stable ? '1.0.2' : beta ? '0.2.0' : '3.0.0',
+    version: stable ? '1.0.3' : beta ? '0.2.0' : '3.0.0',
     android: {
       ...config.android,
       package: publicUpgrade ? 'com.drivesentry.beta' : ocrDevelopment ? 'com.drivesentry.ocrdev' : academic ? 'com.drivesentry.testing' : 'com.drivesentry.app',

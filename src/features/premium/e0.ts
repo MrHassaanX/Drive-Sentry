@@ -1,5 +1,6 @@
 import type { Station } from '../stations/provider.ts';
 import { stationReferences } from '../stations/identity.ts';
+import { checkedOutletListing } from '../stations/indiaFuelPumps.ts';
 
 export const E0_FINDER_ROUTE = '/fuel/e0';
 export const E0_FINDER_TITLE = 'E0 Finder';
@@ -21,7 +22,7 @@ export function e0ProductKey(name: string) {
 }
 
 export function e0OutletEvidence(station: Station, now = Date.now()) {
-  const listing = station.outletListing;
+  const listing = checkedOutletListing(station);
   if (!listing || (listing.brand !== 'IOCL' && listing.brand !== 'BPCL')) return undefined;
   const product = productEvidence[listing.brand];
   // The parliamentary answer names specific products. Octane, brand alone and

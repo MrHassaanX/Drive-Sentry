@@ -3,6 +3,8 @@ import { catalogueCachePrefix, pruneCatalogueShards, readStationCache, writeStat
 import { sourceText } from './displayName.ts';
 import { distance, type Point, type Radius, type Station } from './provider.ts';
 import type { OutletFuelPrice, PriceFuel } from '../fuelPrices/model.ts';
+import type { PlaceAnchorLookup } from './gazetteerQuery.ts';
+import { checkOutletLocations, outletLocationCacheVersion } from './outletLocation.ts';
 
 const base = 'https://api.github.com/repos/ForceGT/india-fuel-pumps/contents/dataset/';
 export const INDIA_FUEL_PUMPS = 'India Fuel Pumps · ForceGT';
@@ -30,6 +32,10 @@ type Product = { name: string; fuel: PriceFuel; type: OutletFuelPrice['productCl
 export type OutletListing = {
   brand: Brand; outletId: string; stationId: string; sourceUrl: string;
   capturedAt: string; retrievedAt: string; products: Product[];
+  postalCode?: string;
+  location?: 'checked' | 'unverified';
+  locationVersion?: string;
+  position?: Point;
 };
 
 // Use the public publisher snapshot in enabled distribution profiles. This adapter
@@ -161,7 +167,8 @@ export function readIndiaFuelShard(data: unknown, expected: Shard, approved: Rea
     if (!outletId || !/^[0-9a-f]{16}$/.test(stationId) || !sourceUrl ||
         !Number.isFinite(date) || date > Date.parse(retrievedAt)) continue;
     const products = Array.isArray(row.products) ? row.products.flatMap(item => indiaFuelProduct(item) ?? []) : [];
-    const listing = { brand, outletId, stationId, sourceUrl, capturedAt, retrievedAt, products };
+    const listing = { brand, outletId, stationId, sourceUrl, capturedAt, retrievedAt, products,
+      postalCode: sourceText(row.pincode) };
     const id = 'india-fuel-pumps/' + stationId;
     stations.push({
       ...point, id, brand, name: sourceText(row.name), hours: sourceText(row.hours), source: INDIA_FUEL_PUMPS,
@@ -174,7 +181,7 @@ export function readIndiaFuelShard(data: unknown, expected: Shard, approved: Rea
   return stations;
 }
 
-function normalizeIndiaListings(stations: Station[]) {
+function normalizeIndiaListings(stations: Station[]): Station[] {
   const distinct = new Map<string, Station>();
   const owners = new Map<string, string>();
   const ambiguous = new Set<string>();
@@ -192,10 +199,24 @@ function normalizeIndiaListings(stations: Station[]) {
     if (!previous || Date.parse(previous.outletListing!.capturedAt) < Date.parse(listing.capturedAt)) distinct.set(key, station);
   }
   // An outlet ID reported at incompatible locations is unsafe to price.
-  return [...distinct.entries()].filter(([key]) => !ambiguous.has(key)).map(([, station]) => station);
+  const unique = [...distinct.entries()].filter(([key]) => !ambiguous.has(key)).map(([, station]) => station);
+  const ordered = [...unique].sort((a, b) => a.latitude - b.latitude);
+  const collisions = new Set<string>();
+  for (let i = 0; i < ordered.length; i++) {
+    const first = ordered[i];
+    for (let j = i + 1; j < ordered.length && ordered[j].latitude - first.latitude <= 0.0001; j++) {
+      const second = ordered[j];
+      if (distance(first, second) <= 0.01) {
+        collisions.add(first.id);
+        collisions.add(second.id);
+      }
+    }
+  }
+  return unique.map(station => collisions.has(station.id) && station.outletListing ?
+    { ...station, outletListing: { ...station.outletListing, location: 'unverified' } } : station);
 }
 
-export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
+export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false), lookup?: PlaceAnchorLookup) {
   const brandsKey = [...approved].sort().join('+');
   const manifestKey = catalogueCachePrefix + 'manifest/' + brandsKey;
   let manifest: Manifest | undefined;
@@ -351,14 +372,24 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
     const memory = files.get(shard.file);
     if (memory) return memory;
     if (db) {
+      let cached: { stations: Station[]; fetched: string } | undefined;
       try {
         const saved = await readStationCache(db, key);
-        if (saved) return normalize(JSON.parse(saved.payload));
+        if (saved) cached = { stations: normalize(JSON.parse(saved.payload)), fetched: saved.fetched };
       } catch { /* Malformed saved outlets are replaced after a fresh fetch. */ }
+      if (cached) {
+        if (cached.stations.every(station => station.outletListing?.locationVersion === outletLocationCacheVersion)) {
+          return cached.stations;
+        }
+        const checked = await checkOutletLocations(cached.stations, lookup);
+        await writeStationCache(db, key, checked, cached.fetched).catch(() => undefined);
+        return checked;
+      }
     }
     const response = await get(shard.file, signal);
     const fetched = new Date(Date.now()).toISOString();
-    const stations = readIndiaFuelShard(response.unchanged ? undefined : response.data, shard, approved, fetched);
+    const stations = await checkOutletLocations(
+      readIndiaFuelShard(response.unchanged ? undefined : response.data, shard, approved, fetched), lookup);
     if (db) {
       await writeStationCache(db, key, stations, fetched).catch(() => undefined);
       await pruneCatalogueShards(db).catch(() => undefined);
@@ -413,7 +444,7 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
   }
 
   return {
-    cachePrefix: 'india-fuel-pumps/' + brandsKey + '/',
+    cachePrefix: 'india-fuel-pumps/' + outletLocationCacheVersion + '/' + brandsKey + '/',
     coverage() {
       return enqueue(async () => catalogueCoverage((await loadManifest(false)).shards));
     },
@@ -454,7 +485,7 @@ export function createIndiaFuelPumps(approved = indiaFuelPumpsBrands(false)) {
 }
 
 export function pricesForOutlet(station: Station): OutletFuelPrice[] {
-  const listing = station.outletListing;
+  const listing = checkedOutletListing(station);
   if (!listing) return [];
   return listing.products.flatMap(product => !product.paise ? [] : [{
     coverage: 'outlet-observation', provider: INDIA_FUEL_PUMPS, source: listing.brand + ' outlet locator',
@@ -463,4 +494,13 @@ export function pricesForOutlet(station: Station): OutletFuelPrice[] {
     currency: 'INR', paisePerLitre: product.paise, matchConfidence: 'shared-id',
     observedAt: listing.capturedAt, retrievedAt: listing.retrievedAt, effectiveDate: null,
   }]);
+}
+
+export function checkedOutletListing(station: Station) {
+  const listing = station.outletListing;
+  if (listing?.location === 'checked' && listing.locationVersion === outletLocationCacheVersion &&
+      station.id === 'india-fuel-pumps/' + listing.stationId &&
+      station.latitude === listing.position?.latitude && station.longitude === listing.position?.longitude &&
+      station.references?.some(reference => reference.id === station.id && reference.source === INDIA_FUEL_PUMPS &&
+        reference.omcOutlet === outletKey(listing))) return listing;
 }

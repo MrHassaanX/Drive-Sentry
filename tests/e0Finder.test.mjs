@@ -9,10 +9,12 @@ const observed = '2026-11-24T14:58:00.275Z';
 const synced = '2026-11-28T10:16:06.318Z';
 const now = Date.parse('2026-11-29T12:00:00Z');
 const locate = (brand, productName, changes = {}) => ({
-  id: 'node/verified-merge',
-  references: [{ id: 'india-fuel-pumps/example', omcOutlet: brand + '/197317' }],
+  id: 'india-fuel-pumps/8a9210a74baaacdc',
+  latitude: 12.30, longitude: 76.65,
+  references: [{ id: 'india-fuel-pumps/8a9210a74baaacdc', source: 'India Fuel Pumps · ForceGT', omcOutlet: brand + '/197317' }],
   outletListing: {
     brand, outletId: '197317', stationId: '8a9210a74baaacdc',
+    location: 'checked', locationVersion: 'location-v1', position: { latitude: 12.30, longitude: 76.65 },
     sourceUrl: 'https://' + (brand === 'IOCL' ? 'locator.iocl.com' : brand === 'BPCL' ? 'api.cep.bpcl.in' : 'petrolpump.hpretail.in') + '/197317',
     capturedAt: observed, retrievedAt: synced,
     products: [{ name: productName, fuel: 'petrol', type: 'premium', paise: 16735 }],

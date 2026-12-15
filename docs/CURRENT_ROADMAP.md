@@ -2,6 +2,8 @@
 
 [DriveSentry 1.0.2 for Android](https://github.com/MrHassaanX/Drive-Sentry/releases/tag/v1.0.2) adds pump-display scanning and in-app checks for future required stable updates. It updates existing signed versions in place. In-app routing remains disabled. See the [Phase 8C release record](PHASE_8C_STABLE_RELEASE.md) for device coverage and remaining limitations. Completed phases indicate implemented scope. Device verification and public-data restrictions remain tracked separately. See the [historical Phase 0 plan](06_DEVELOPMENT_ROADMAP.md) for original proposals.
 
+The development version includes [nationwide fuel outlet location checks](FUEL_ASSISTANT_V3.md#fuel-outlet-location-checks) for conflicting addresses, unsupported price locations, and overlapping outlet identities.
+
 | Phase | Implementation | Status | Contributor |
 | --- | --- | --- | --- |
 | [0 · Planning](PHASE0_RECONCILIATION.md) | Requirements, architecture, data design, and reconciliation with delivered code. | ✅ | [MrHassaanX](https://github.com/MrHassaanX) |

@@ -5,6 +5,7 @@ import type { CatalogueCacheState, CatalogueSync } from '../stations/indiaFuelPu
 import { stationBrand } from '../stations/brands.ts';
 import { stationSupportsFuel } from '../stations/fuelAvailability.ts';
 import { resolveOutlets, stationReferences } from '../stations/identity.ts';
+import { outletLocationCacheVersion } from '../stations/outletLocation.ts';
 import { distance, fresh, normalize, type Point, type Station } from '../stations/provider.ts';
 import { fetchAcademicCorridorCatalogue, fetchCorridorOpenMap, prepareAcademicCorridor, savedCatalogueSync } from '../stations/search.ts';
 
@@ -242,7 +243,7 @@ function cacheId(geometry: readonly Point[], radius: CorridorRadius, academic: b
     }
   }
   const endpoint = process.env.EXPO_PUBLIC_OVERPASS_URL ? 'configured' : 'asia';
-  return ['trip-corridor-v1', academic ? 'academic' : 'mapped', endpoint, radius, geometry.length,
+  return ['trip-corridor-v1', academic ? outletLocationCacheVersion : 'mapped', endpoint, radius, geometry.length,
     (hash >>> 0).toString(16), (second >>> 0).toString(16)].join('/');
 }
 

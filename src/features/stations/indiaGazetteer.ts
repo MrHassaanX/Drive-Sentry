@@ -1,10 +1,10 @@
 import { importDatabaseFromAssetAsync, openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
-import { findIndianPlaces } from './gazetteerQuery';
+import { findIndianPlaces, findPlaceAnchors } from './gazetteerQuery';
 
 let database: Promise<SQLiteDatabase> | undefined;
 const databaseName = 'india-places-20261122-v1.db';
 
-export async function searchIndiaGazetteer(text: string) {
+function openIndiaGazetteer() {
   if (!database) {
     database = importDatabaseFromAssetAsync(databaseName, {
       assetId: require('../../../assets/india-places.db'),
@@ -13,5 +13,13 @@ export async function searchIndiaGazetteer(text: string) {
       throw error;
     });
   }
-  return findIndianPlaces(await database, text);
+  return database;
+}
+
+export async function searchIndiaGazetteer(text: string) {
+  return findIndianPlaces(await openIndiaGazetteer(), text);
+}
+
+export async function lookupIndiaPlaceAnchors(keys: readonly string[]) {
+  return findPlaceAnchors(await openIndiaGazetteer(), keys);
 }

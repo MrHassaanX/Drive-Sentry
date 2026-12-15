@@ -121,8 +121,8 @@ test('academic Android keeps the installed package while release uses its own pr
     assert.equal(stable.android.package, beta.android.package);
     assert.equal(stable.scheme, beta.scheme);
     assert.ok(stable.android.versionCode > beta.android.versionCode);
-    assert.equal(stable.version, '1.0.2');
-    assert.ok(stable.android.versionCode > 5);
+    assert.equal(stable.version, '1.0.3');
+    assert.ok(stable.android.versionCode > 6);
     assert.equal(searchForProfile(stable.extra.buildProfile), searchForProfile('beta'));
     assert.notEqual(searchForProfile(stable.extra.buildProfile), searchForProfile('release'));
   } finally {
